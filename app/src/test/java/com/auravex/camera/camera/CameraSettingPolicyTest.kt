@@ -49,7 +49,7 @@ class CameraSettingPolicyTest {
     }
 
     @Test fun exposureCompensationSupportsReversedInputBounds() {
-        assertEquals(-2, CameraSettingPolicy.exposureCompensation(8, 2, -2))
+        assertEquals(2, CameraSettingPolicy.exposureCompensation(8, 2, -2))
         assertEquals(1, CameraSettingPolicy.exposureCompensation(1, -2, 2))
     }
 }

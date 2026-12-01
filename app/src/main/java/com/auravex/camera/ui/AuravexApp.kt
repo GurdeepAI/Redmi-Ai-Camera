@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.net.Uri
+import android.content.Intent
 import android.widget.ImageView
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -413,7 +414,30 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(
+                            onClick = {
+                                val photoUri = lastPhotoUri
+                                if (photoUri != null) {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/jpeg"
+                                        putExtra(Intent.EXTRA_STREAM, photoUri)
+                                        clipData = android.content.ClipData.newUri(
+                                            context.contentResolver, "AURAVEX photo", photoUri
+                                        )
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(shareIntent, "Share AURAVEX photo"))
+                                    }.onFailure {
+                                        Toast.makeText(context, "Unable to open sharing apps", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            enabled = lastPhotoUri != null
+                        ) {
+                            Text("SHARE", color = Gold)
+                        }
                         TextButton(onClick = { showPhotoReview = false }) {
                             Text("CLOSE", color = Gold)
                         }

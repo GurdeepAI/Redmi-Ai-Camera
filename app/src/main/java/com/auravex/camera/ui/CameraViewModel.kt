@@ -34,4 +34,5 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun updateFocusDistance(value: Float) { _settings.value = _settings.value.copy(focusDistanceDiopters = value.coerceAtLeast(0f)) }
     fun setManualFocus(enabled: Boolean) { _settings.value = _settings.value.copy(manualFocusEnabled = enabled) }
     fun setManual(enabled: Boolean) { _settings.value = _settings.value.copy(manualMode = enabled, manualFocusEnabled = if (enabled) _settings.value.manualFocusEnabled else false) }
+    fun resetCameraSettings() { _settings.value = ManualSettings() }
 }

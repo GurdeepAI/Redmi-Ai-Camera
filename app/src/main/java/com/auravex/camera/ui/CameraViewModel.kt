@@ -12,6 +12,7 @@ data class ManualSettings(
     val exposureTimeNs: Long = 8_000_000L,
     val whiteBalanceKelvin: Int = 5500,
     val zoom: Float = 1f,
+    val exposureCompensationIndex: Int = 0,
     val manualMode: Boolean = false
 )
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
@@ -24,5 +25,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun updateExposure(value: Long) { _settings.value = _settings.value.copy(exposureTimeNs = value.coerceAtLeast(100_000L)) }
     fun updateWhiteBalance(value: Int) { _settings.value = _settings.value.copy(whiteBalanceKelvin = value.coerceIn(2000, 10000)) }
     fun updateZoom(value: Float) { _settings.value = _settings.value.copy(zoom = value.coerceIn(1f, 10f)) }
+    fun updateExposureCompensation(value: Int) { _settings.value = _settings.value.copy(exposureCompensationIndex = value) }
     fun setManual(enabled: Boolean) { _settings.value = _settings.value.copy(manualMode = enabled) }
 }

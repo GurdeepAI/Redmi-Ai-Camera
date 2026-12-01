@@ -20,6 +20,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     val settings: StateFlow<ManualSettings> = _settings.asStateFlow()
     private val _cameras = MutableStateFlow<List<CameraDeviceSummary>>(emptyList())
     val cameras: StateFlow<List<CameraDeviceSummary>> = _cameras.asStateFlow()
+    private val _controlStatus = MutableStateFlow("Camera controls are ready")
+    val controlStatus: StateFlow<String> = _controlStatus.asStateFlow()
+    fun setControlStatus(value: String) { _controlStatus.value = value }
     fun discoverCameras() { _cameras.value = CameraCapabilityRepository(getApplication()).discover() }
     fun updateIso(value: Int) { _settings.value = _settings.value.copy(iso = value.coerceAtLeast(50)) }
     fun updateExposure(value: Long) { _settings.value = _settings.value.copy(exposureTimeNs = value.coerceAtLeast(100_000L)) }

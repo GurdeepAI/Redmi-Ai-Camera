@@ -19,6 +19,8 @@ object ManualCameraControls {
         whiteBalanceKelvin: Int,
         manualExposure: Boolean,
         manualWhiteBalance: Boolean,
+        manualFocus: Boolean = false,
+        focusDistanceDiopters: Float = 0f,
         onResult: (Boolean) -> Unit = {}
     ): Boolean = runCatching {
         val cameraControl = controller.cameraControl ?: return false
@@ -34,6 +36,12 @@ object ManualCameraControls {
         if (manualExposure) {
             options.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso.coerceIn(50, 6400))
             options.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureTimeNs.coerceIn(100_000L, 1_000_000_000L))
+        }
+        if (manualFocus) {
+            options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            options.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focusDistanceDiopters.coerceAtLeast(0f))
+        } else {
+            options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
         }
         if (manualWhiteBalance) {
             val gains = gainsForKelvin(whiteBalanceKelvin)
@@ -56,6 +64,7 @@ object ManualCameraControls {
         val options = CaptureRequestOptions.Builder()
             .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
             .build()
         val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options)
         future.addListener({

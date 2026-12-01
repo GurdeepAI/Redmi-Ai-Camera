@@ -83,7 +83,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         if (!cameraReady) return@LaunchedEffect
 
         if (settings.manualMode) {
-            ManualCameraControls.apply(
+            viewModel.setControlStatus("Applying manual camera settings…")
+            val queued = ManualCameraControls.apply(
                 controller = cameraController,
                 iso = settings.iso.coerceIn(isoRange.first, isoRange.last),
                 exposureTimeNs = settings.exposureTimeNs.coerceIn(exposureRange.first, exposureRange.last),

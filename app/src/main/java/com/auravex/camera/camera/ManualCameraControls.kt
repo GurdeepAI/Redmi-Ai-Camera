@@ -2,6 +2,8 @@ package com.auravex.camera.camera
 
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.RggbChannelVector
+import android.util.Log
+import java.util.concurrent.Executor
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.view.LifecycleCameraController
@@ -35,7 +37,10 @@ object ManualCameraControls {
             options.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
             options.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_GAINS, RggbChannelVector(gains[0], gains[1], gains[1], gains[2]))
         }
-        Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options.build())
+        val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options.build())
+        future.addListener({
+            runCatching { future.get() }.onFailure { Log.e("AURAVEX_CAMERA", "Manual camera settings were rejected by the device", it) }
+        }, Executor { command -> command.run() })
         true
     }.getOrDefault(false)
 
@@ -45,7 +50,10 @@ object ManualCameraControls {
             .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             .build()
-        Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options)
+        val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options)
+        future.addListener({
+            runCatching { future.get() }.onFailure { Log.e("AURAVEX_CAMERA", "Could not restore automatic camera settings", it) }
+        }, Executor { command -> command.run() })
         true
     }.getOrDefault(false)
 

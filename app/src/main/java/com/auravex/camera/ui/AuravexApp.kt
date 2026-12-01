@@ -62,6 +62,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val backCamera = cameras.firstOrNull { it.facing == "Back" }
     val manualSensorSupported = backCamera?.let { it.manualSensor && it.isoRange != null && it.exposureRangeNs != null } == true
     val manualWbSupported = backCamera?.manualPostProcessing == true
+    val manualFocusSupported = (backCamera?.minimumFocusDistanceDiopters ?: 0f) > 0f
+    val minimumFocusDistance = backCamera?.minimumFocusDistanceDiopters ?: 0f
     val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
     val isoRange = backCamera?.isoRange ?: (50..3200)
     val exposureRange = backCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
@@ -70,7 +72,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
 
     LaunchedEffect(
         hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
-        settings.whiteBalanceKelvin, manualSensorSupported, manualWbSupported
+        settings.whiteBalanceKelvin, settings.manualFocusEnabled, settings.focusDistanceDiopters,
+        manualSensorSupported, manualWbSupported, manualFocusSupported
     ) {
         if (!hasCameraPermission) return@LaunchedEffect
 
@@ -91,6 +94,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 whiteBalanceKelvin = settings.whiteBalanceKelvin,
                 manualExposure = manualSensorSupported,
                 manualWhiteBalance = manualWbSupported,
+                manualFocus = settings.manualFocusEnabled && manualFocusSupported,
+                focusDistanceDiopters = settings.focusDistanceDiopters.coerceIn(0f, minimumFocusDistance),
                 onResult = { applied ->
                     viewModel.setControlStatus(
                         if (applied) "Manual settings accepted by camera" else "Camera rejected manual settings — using automatic controls"
@@ -216,6 +221,30 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 enabled = manualWbSupported,
                                 valueLabel = { "${it.toInt()} K" }
                             ) { viewModel.updateWhiteBalance(it.toInt()) }
+                            HorizontalDivider(color = Color.DarkGray)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("MANUAL FOCUS", color = Gold, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (manualFocusSupported) "0 = infinity • higher values focus closer" else "Manual focus distance is not supported by this camera",
+                                        color = Color.LightGray,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                TextButton(
+                                    enabled = manualFocusSupported,
+                                    onClick = { viewModel.setManualFocus(!settings.manualFocusEnabled) }
+                                ) {
+                                    Text(if (settings.manualFocusEnabled) "MF ON" else "AF", color = if (settings.manualFocusEnabled) Gold else Color.LightGray)
+                                }
+                            }
+                            if (settings.manualFocusEnabled && manualFocusSupported) {
+                                SliderRow(
+                                    "FOCUS DISTANCE", settings.focusDistanceDiopters, 0f, minimumFocusDistance,
+                                    enabled = true,
+                                    valueLabel = { String.format("%.2f D", it) }
+                                ) { viewModel.updateFocusDistance(it) }
+                            }
                         }
                     }
                 }
@@ -342,7 +371,8 @@ private fun CameraSummary(camera: CameraDeviceSummary) {
     val details = camera.facing + " • ID " + camera.id + " • " +
         String.format("%.1f", camera.megapixels) + " MP • RAW " + camera.rawSupported +
         " • Manual sensor " + camera.manualSensor + " • Manual WB " + camera.manualPostProcessing +
-        " • OIS " + camera.opticalStabilization + " • " + camera.hardwareLevel
+        " • OIS " + camera.opticalStabilization + " • Min focus " +
+        String.format("%.1f D", camera.minimumFocusDistanceDiopters) + " • " + camera.hardwareLevel
     Text(details, color = Color.White, style = MaterialTheme.typography.bodySmall)
 }
 

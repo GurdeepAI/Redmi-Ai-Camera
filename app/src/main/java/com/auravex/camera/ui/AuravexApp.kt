@@ -17,12 +17,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.core.CameraSelector
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
+import com.auravex.camera.camera.capturePhoto
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auravex.camera.camera.CameraDeviceSummary
 
 @Composable
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraController = remember { LifecycleCameraController(context).apply { cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA } }
+    DisposableEffect(hasCameraPermission, lifecycleOwner) {
+        if (hasCameraPermission) cameraController.bindToLifecycle(lifecycleOwner)
+        onDispose { cameraController.unbind() }
+    }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf("PHOTO") }
@@ -48,21 +61,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 }
             }
 
-            Box(Modifier.fillMaxWidth().weight(1f).background(
-                Brush.linearGradient(listOf(Color(0xFF293640), Color(0xFF101820), Color(0xFF28302E))),
-                RoundedCornerShape(22.dp)
-            ), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Default.CameraAlt, null, tint = Color(0xFFD5B77A), modifier = Modifier.size(44.dp))
-                    Text(if (hasCameraPermission) "CAMERA ENGINE FOUNDATION" else "CAMERA ACCESS REQUIRED",
-                        color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(if (hasCameraPermission) "Hardware discovery is available. Live Camera2 preview is the next integration step."
-                        else "Allow camera access to inspect available lenses and sensor capabilities.",
-                        color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    if (!hasCameraPermission) Button(onClick = onRequestCameraPermission) { Text("Grant camera access") }
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                if (hasCameraPermission) {
+                    CameraPreview(cameraController, Modifier.fillMaxSize())
+                } else {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF151C22), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Default.CameraAlt, null, tint = Color(0xFFD5B77A), modifier = Modifier.size(44.dp))
+                            Text("CAMERA ACCESS REQUIRED", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Allow camera access to start the live viewfinder.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Button(onClick = onRequestCameraPermission) { Text("Grant camera access") }
+                        }
+                    }
                 }
                 Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(onClick = { }, label = { Text("DEVICE SCAN") })
+                    AssistChip(onClick = { }, label = { Text("LIVE PREVIEW") })
                     AssistChip(onClick = { }, label = { Text("PRO CONTROLS") })
                 }
                 if (showDiagnostics) {
@@ -108,8 +121,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround) {
                 TextButton(onClick = { showDiagnostics = true }) { Text("LENSES") }
-                FilledIconButton(onClick = { showDiagnostics = true }, modifier = Modifier.size(72.dp), shape = CircleShape) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = "Capture not connected yet", modifier = Modifier.size(32.dp))
+                FilledIconButton(onClick = { if (hasCameraPermission) capturePhoto(context, cameraController) else onRequestCameraPermission() }, modifier = Modifier.size(72.dp), shape = CircleShape) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(32.dp))
                 }
                 TextButton(onClick = { showDiagnostics = true }) { Text("INFO") }
             }

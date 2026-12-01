@@ -6,6 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import android.net.Uri
+import android.widget.ImageView
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Settings
@@ -56,6 +60,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
     var selectedCameraId by remember { mutableStateOf("") }
+    var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var showPhotoReview by remember { mutableStateOf(false) }
 
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
@@ -362,10 +368,10 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    TextButton(onClick = { showDiagnostics = !showDiagnostics }) { Text("CAMERA INFO", color = Color.LightGray) }
+                    TextButton(enabled = lastPhotoUri != null, onClick = { showPhotoReview = true }) { Text("LAST PHOTO", color = if (lastPhotoUri != null) Gold else Color.Gray) }
                     FilledIconButton(
                         onClick = {
-                            if (hasCameraPermission) capturePhoto(context, cameraController)
+                            if (hasCameraPermission) capturePhoto(context, cameraController) { uri -> lastPhotoUri = uri }
                             else onRequestCameraPermission()
                         },
                         modifier = Modifier.size(66.dp),
@@ -374,6 +380,44 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(30.dp))
                     }
                     TextButton(onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
+                }
+            }
+        }
+    }
+
+    if (showPhotoReview && lastPhotoUri != null) {
+        Dialog(onDismissRequest = { showPhotoReview = false }) {
+            Surface(
+                color = Panel,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
+                    AndroidView(
+                        factory = { viewContext ->
+                            ImageView(viewContext).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                adjustViewBounds = true
+                                contentDescription = "Most recently captured AURAVEX photo"
+                            }
+                        },
+                        update = { imageView -> imageView.setImageURI(lastPhotoUri) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 520.dp)
+                    )
+                    Text(
+                        "Original JPEG saved in Pictures/AURAVEX",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showPhotoReview = false }) {
+                            Text("CLOSE", color = Gold)
+                        }
+                    }
                 }
             }
         }

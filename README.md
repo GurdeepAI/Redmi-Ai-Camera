@@ -12,7 +12,8 @@
 - CameraX camera selection filtered by Camera2 camera ID, with front/rear switching where both are exposed to the app.
 - Camera2 interop controls for manual ISO, shutter time, white-balance gains and lens focus distance, subject to hardware support.
 - Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
-- Runtime diagnostics showing detected camera capabilities and physical sensor counts.
+- Runtime diagnostics showing detected camera capabilities, physical sensor counts and reported focal lengths.
+- One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - GitHub Actions debug APK build.
 
 Manual Camera2 request options are configured to flow into CameraX repeating and still capture requests. The handset's actual supported ranges, resulting image appearance and saved-photo metadata still require physical-device validation. The white-balance Kelvin-to-gain conversion is an approximation and needs calibration against device output.
@@ -21,6 +22,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 
 - Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
 - Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
+- Capture review and gallery workflow, followed by image metadata inspection.
 - RAW/DNG, HDR, night multi-frame capture and portrait segmentation.
 - Integrated GPU image processing and LUT pipeline.
 - Video capture, stabilisation and audio controls.

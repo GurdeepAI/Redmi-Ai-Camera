@@ -90,11 +90,27 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 }
             }
 
+            val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Metric("ISO", settings.iso.toString())
                 Metric("SHUTTER", "1/" + (1_000_000_000L / settings.exposureTimeNs).coerceAtLeast(1))
                 Metric("WB", settings.whiteBalanceKelvin.toString() + "K")
                 Metric("ZOOM", String.format("%.1fx", settings.zoom))
+            }
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("LENS ZOOM", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Text(String.format("%.1fx  /  %.1fx", settings.zoom, maxZoom), color = Color(0xFFD5B77A), style = MaterialTheme.typography.labelSmall)
+                }
+                Slider(
+                    value = settings.zoom.coerceIn(1f, maxZoom),
+                    onValueChange = { ratio ->
+                        viewModel.updateZoom(ratio.coerceIn(1f, maxZoom))
+                        runCatching { cameraController.cameraControl.setZoomRatio(ratio.coerceIn(1f, maxZoom)) }
+                    },
+                    valueRange = 1f..maxZoom,
+                    enabled = hasCameraPermission && maxZoom > 1f
+                )
             }
 
             if (settings.manualMode) {

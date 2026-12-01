@@ -83,11 +83,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 runCatching {
                     val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     val projection = arrayOf(MediaStore.Images.Media._ID)
-                    val selection = "\${MediaStore.Images.Media.RELATIVE_PATH} = ?"
+                    val selection = "${MediaStore.Images.Media.RELATIVE_PATH} = ?"
                     val args = arrayOf("Pictures/AURAVEX/")
                     val result = mutableListOf<Uri>()
                     context.contentResolver.query(collection, projection, selection, args,
-                        "\${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
+                        "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
                         val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                         while (cursor.moveToNext()) result += ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
                     }

@@ -1,4 +1,5 @@
 package com.auravex.camera.camera
+
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -12,6 +13,7 @@ data class CameraDeviceSummary(
     val megapixels: Double,
     val rawSupported: Boolean,
     val manualSensor: Boolean,
+    val manualPostProcessing: Boolean,
     val opticalStabilization: Boolean,
     val isoRange: IntRange?,
     val exposureRangeNs: LongRange?,
@@ -36,6 +38,7 @@ class CameraCapabilityRepository(context: Context) {
             val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
             val raw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
             val manual = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
+            val manualPost = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING)
             val stabilizationModes = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: intArrayOf()
             val ois = stabilizationModes.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
             val level = when (c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
@@ -53,6 +56,7 @@ class CameraCapabilityRepository(context: Context) {
                 megapixels = pixels / 1_000_000.0,
                 rawSupported = raw,
                 manualSensor = manual,
+                manualPostProcessing = manualPost,
                 opticalStabilization = ois,
                 isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)?.let { it.lower..it.upper },
                 exposureRangeNs = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)?.let { it.lower..it.upper },

@@ -36,6 +36,18 @@ class CameraSettingPolicyTest {
         assertEquals(2f, CameraSettingPolicy.focusDistanceDiopters(2f, 4f), 0f)
     }
 
+    @Test fun whiteBalanceGainsAreValidForCamera2() {
+        listOf(1000, 2000, 3200, 5500, 6500, 10000, 15000).forEach { kelvin ->
+            val gains = WhiteBalanceGains.forKelvin(kelvin)
+            assertEquals(3, gains.size)
+            gains.forEach { gain ->
+                assertEquals(true, gain.isFinite())
+                assertEquals(true, gain >= 1f)
+                assertEquals(true, gain <= 8f)
+            }
+        }
+    }
+
     @Test fun exposureCompensationSupportsReversedInputBounds() {
         assertEquals(-2, CameraSettingPolicy.exposureCompensation(8, 2, -2))
         assertEquals(1, CameraSettingPolicy.exposureCompensation(1, -2, 2))

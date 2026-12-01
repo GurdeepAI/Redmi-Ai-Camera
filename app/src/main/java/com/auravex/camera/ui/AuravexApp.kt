@@ -22,6 +22,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.view.LifecycleCameraController
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import com.auravex.camera.camera.CameraDeviceSummary
 import com.auravex.camera.camera.ManualCameraControls
 import com.auravex.camera.camera.capturePhoto
@@ -54,7 +56,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
 
     val backCamera = cameras.firstOrNull { it.facing == "Back" }
-    val manualSensorSupported = backCamera?.manualSensor == true
+    val manualSensorSupported = backCamera?.let { it.manualSensor && it.isoRange != null && it.exposureRangeNs != null } == true
     val manualWbSupported = backCamera?.manualPostProcessing == true
     val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
     val isoRange = backCamera?.isoRange ?: (50..3200)
@@ -64,7 +66,17 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
         settings.whiteBalanceKelvin, manualSensorSupported, manualWbSupported
     ) {
-        if (hasCameraPermission && settings.manualMode) {
+        if (!hasCameraPermission) return@LaunchedEffect
+
+        // CameraX binds asynchronously. Wait for its CameraControl before submitting
+        // the first request; otherwise an early slider update can be silently dropped.
+        val cameraReady = withTimeoutOrNull(5_000L) {
+            while (cameraController.cameraControl == null) delay(50L)
+            true
+        } ?: false
+        if (!cameraReady) return@LaunchedEffect
+
+        if (settings.manualMode) {
             ManualCameraControls.apply(
                 controller = cameraController,
                 iso = settings.iso.coerceIn(isoRange.first, isoRange.last),
@@ -73,7 +85,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 manualExposure = manualSensorSupported,
                 manualWhiteBalance = manualWbSupported
             )
-        } else if (hasCameraPermission) {
+        } else {
             ManualCameraControls.reset(cameraController)
         }
     }

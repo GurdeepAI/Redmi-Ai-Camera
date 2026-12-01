@@ -50,6 +50,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
+    val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf("PHOTO") }
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
@@ -88,10 +89,22 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 exposureTimeNs = settings.exposureTimeNs.coerceIn(exposureRange.first, exposureRange.last),
                 whiteBalanceKelvin = settings.whiteBalanceKelvin,
                 manualExposure = manualSensorSupported,
-                manualWhiteBalance = manualWbSupported
+                manualWhiteBalance = manualWbSupported,
+                onResult = { applied ->
+                    viewModel.setControlStatus(
+                        if (applied) "Manual settings accepted by camera" else "Camera rejected manual settings — using automatic controls"
+                    )
+                }
             )
+                    if (!queued) viewModel.setControlStatus("Camera controls are not ready")
         } else {
-            ManualCameraControls.reset(cameraController)
+            viewModel.setControlStatus("Restoring automatic exposure and white balance…")
+            val queued = ManualCameraControls.reset(cameraController) { applied ->
+                viewModel.setControlStatus(
+                    if (applied) "Automatic exposure and white balance active" else "Could not restore automatic camera controls"
+                )
+            }
+            if (!queued) viewModel.setControlStatus("Camera controls are not ready")
         }
     }
 
@@ -167,6 +180,13 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     Metric("WHITE BALANCE", if (settings.manualMode && manualWbSupported) "${settings.whiteBalanceKelvin}K" else "AUTO")
                     Metric("ZOOM", String.format("%.1fx", settings.zoom))
                 }
+
+                Text(
+                    controlStatus,
+                    color = if (controlStatus.contains("rejected") || controlStatus.contains("Could not")) Color(0xFFFFCC80) else Color.LightGray,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (settings.manualMode) {
                     Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {

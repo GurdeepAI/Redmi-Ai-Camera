@@ -106,7 +106,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     value = settings.zoom.coerceIn(1f, maxZoom),
                     onValueChange = { ratio ->
                         viewModel.updateZoom(ratio.coerceIn(1f, maxZoom))
-                        runCatching { cameraController.cameraControl.setZoomRatio(ratio.coerceIn(1f, maxZoom)) }
+                        runCatching { cameraController.cameraControl?.setZoomRatio(ratio.coerceIn(1f, maxZoom)) }
                     },
                     valueRange = 1f..maxZoom,
                     enabled = hasCameraPermission && maxZoom > 1f

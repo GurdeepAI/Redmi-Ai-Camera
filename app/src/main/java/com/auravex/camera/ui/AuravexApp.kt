@@ -181,7 +181,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("ZOOM", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    Text("DIGITAL ZOOM", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                     Text(String.format("%.1fx / %.1fx", settings.zoom, maxZoom), color = Gold, style = MaterialTheme.typography.labelSmall)
                 }
                 Slider(
@@ -195,7 +195,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 )
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("PHOTO", "PRO", "NIGHT", "PORTRAIT", "VIDEO").forEach { item ->
+                    listOf("PHOTO", "PRO").forEach { item ->
                         TextButton(onClick = {
                             mode = item
                             viewModel.setManual(item == "PRO")

@@ -4,11 +4,13 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.RggbChannelVector
 import android.util.Log
 import java.util.concurrent.Executor
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.view.LifecycleCameraController
 
 /** Applies manual values to CameraX's repeating Camera2 request. */
+@OptIn(ExperimentalCamera2Interop::class)
 object ManualCameraControls {
     fun apply(
         controller: LifecycleCameraController,

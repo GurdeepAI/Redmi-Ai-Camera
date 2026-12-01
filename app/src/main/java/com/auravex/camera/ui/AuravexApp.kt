@@ -2,6 +2,9 @@ package com.auravex.camera.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +13,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.net.Uri
 import android.content.Intent
+import android.content.ContentUris
+import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,6 +72,31 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var showPhotoReview by remember { mutableStateOf(false) }
     var photoMetadata by remember { mutableStateOf("Reading photo metadata…") }
+    var showGallery by remember { mutableStateOf(false) }
+    var galleryUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var galleryLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showGallery) {
+        if (showGallery) {
+            galleryLoading = true
+            galleryUris = withContext(Dispatchers.IO) {
+                runCatching {
+                    val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val projection = arrayOf(MediaStore.Images.Media._ID)
+                    val selection = "\${MediaStore.Images.Media.RELATIVE_PATH} = ?"
+                    val args = arrayOf("Pictures/AURAVEX/")
+                    val result = mutableListOf<Uri>()
+                    context.contentResolver.query(collection, projection, selection, args,
+                        "\${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
+                        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                        while (cursor.moveToNext()) result += ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                    }
+                    result
+                }.getOrDefault(emptyList())
+            }
+            galleryLoading = false
+        }
+    }
 
     LaunchedEffect(showPhotoReview, lastPhotoUri) {
         val uri = lastPhotoUri
@@ -402,7 +432,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    TextButton(enabled = lastPhotoUri != null, onClick = { showPhotoReview = true }) { Text("LAST PHOTO", color = if (lastPhotoUri != null) Gold else Color.Gray) }
+                    TextButton(onClick = { showGallery = true }) { Text("GALLERY", color = Gold) }
                     FilledIconButton(
                         onClick = {
                             if (hasCameraPermission) capturePhoto(context, cameraController) { uri -> lastPhotoUri = uri }
@@ -414,6 +444,30 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(30.dp))
                     }
                     TextButton(onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
+                }
+            }
+        }
+    }
+
+    if (showGallery) {
+        Dialog(onDismissRequest = { showGallery = false }) {
+            Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("AURAVEX GALLERY", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showGallery = false }) { Text("CLOSE", color = Gold) }
+                    }
+                    when {
+                        galleryLoading -> Text("Loading saved photos…", color = Color.LightGray)
+                        galleryUris.isEmpty() -> Text("No photos found in Pictures/AURAVEX yet.", color = Color.LightGray)
+                        else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(galleryUris) { photoUri ->
+                                AndroidView(factory = { viewContext -> ImageView(viewContext).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = "Saved AURAVEX photo" } },
+                                    update = { imageView -> imageView.setImageURI(photoUri); imageView.setOnClickListener { lastPhotoUri = photoUri; showGallery = false; showPhotoReview = true } },
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                            }
+                        }
+                    }
                 }
             }
         }

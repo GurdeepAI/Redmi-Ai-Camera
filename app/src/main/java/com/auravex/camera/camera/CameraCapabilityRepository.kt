@@ -24,7 +24,7 @@ class CameraCapabilityRepository(context: Context) {
         manager.cameraIdList.map { id ->
             val c = manager.getCameraCharacteristics(id)
             val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            val sizes = map?.getOutputSizes(ImageFormat.JPEG).orEmpty()
+            val sizes = map?.getOutputSizes(ImageFormat.JPEG) ?: emptyArray()
             val largest = sizes.maxByOrNull { it.width.toLong() * it.height }
             val pixels = largest?.let { it.width.toDouble() * it.height } ?: 0.0
             val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
@@ -33,10 +33,10 @@ class CameraCapabilityRepository(context: Context) {
                 CameraCharacteristics.LENS_FACING_EXTERNAL -> "External"
                 else -> "Unknown"
             }
-            val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES).orEmpty()
+            val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
             val raw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
             val manual = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
-            val ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION).orEmpty()
+            val ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: intArrayOf()
                 .contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
             val level = when (c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
                 CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "Legacy"

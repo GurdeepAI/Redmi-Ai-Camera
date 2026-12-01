@@ -44,7 +44,7 @@ Open the project in Android Studio and sync Gradle, or use the GitHub Actions wo
 
 - Application ID: `com.auravex.camera`
 - Minimum Android: API 29
-- Compile/target SDK: 35
+- Compile/target SDK: 36
 - Language: Kotlin
 - UI: Jetpack Compose
 - Camera framework: CameraX 1.6.2 with Camera2 interop

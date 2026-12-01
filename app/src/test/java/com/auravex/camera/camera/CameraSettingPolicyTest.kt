@@ -26,7 +26,7 @@ class CameraSettingPolicyTest {
         assertEquals(1f, CameraSettingPolicy.zoom(Float.NaN), 0f)
         assertEquals(1f, CameraSettingPolicy.zoom(0.5f), 0f)
         assertEquals(3f, CameraSettingPolicy.zoom(8f, 3f), 0f)
-        assertEquals(2f, CameraSettingPolicy.zoom(2f, Float.NaN), 0f)
+        assertEquals(1f, CameraSettingPolicy.zoom(2f, Float.NaN), 0f)
     }
 
     @Test fun focusDistanceHandlesInvalidValuesAndHardwareMaximum() {

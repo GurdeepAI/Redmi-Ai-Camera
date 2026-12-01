@@ -9,6 +9,7 @@ import android.graphics.ImageFormat
 data class CameraDeviceSummary(
     val id: String,
     val facing: String,
+    val physicalCameraIds: List<String>,
     val focalLengthsMm: List<Float>,
     val megapixels: Double,
     val rawSupported: Boolean,
@@ -55,6 +56,7 @@ class CameraCapabilityRepository(context: Context) {
             CameraDeviceSummary(
                 id = id,
                 facing = facing,
+                physicalCameraIds = c.physicalCameraIds.toList(),
                 focalLengthsMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty(),
                 megapixels = pixels / 1_000_000.0,
                 rawSupported = raw,

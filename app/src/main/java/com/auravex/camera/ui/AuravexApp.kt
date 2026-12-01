@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.LifecycleCameraController
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,6 +62,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
     val isoRange = backCamera?.isoRange ?: (50..3200)
     val exposureRange = backCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
+    val exposureCompRange = backCamera?.exposureCompensationRange ?: (0..0)
+    val exposureCompStep = backCamera?.exposureCompensationStep ?: 0f
 
     LaunchedEffect(
         hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
@@ -122,7 +125,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 contentAlignment = Alignment.Center
             ) {
                 if (hasCameraPermission) {
-                    CameraPreview(cameraController, Modifier.fillMaxSize())
+                    CameraPreview(cameraController, Modifier.fillMaxSize()) { focused ->\n                        Toast.makeText(context, if (focused) "Focus locked" else "Focus request sent", Toast.LENGTH_SHORT).show()\n                    }
                 } else {
                     Column(
                         Modifier.fillMaxSize().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp),
@@ -189,6 +192,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 valueLabel = { "${it.toInt()} K" }
                             ) { viewModel.updateWhiteBalance(it.toInt()) }
                         }
+                    }
+                }
+
+                if (exposureCompRange.first != exposureCompRange.last && exposureCompStep > 0f) {
+                    SliderRow(
+                        "EXPOSURE COMPENSATION",
+                        settings.exposureCompensationIndex.toFloat(),
+                        exposureCompRange.first.toFloat(),
+                        exposureCompRange.last.toFloat(),
+                        enabled = !settings.manualMode,
+                        valueLabel = { String.format("%+.1f EV", it * exposureCompStep) }
+                    ) { index ->
+                        val rounded = index.toInt().coerceIn(exposureCompRange.first, exposureCompRange.last)
+                        viewModel.updateExposureCompensation(rounded)
+                        runCatching { cameraController.cameraControl?.setExposureCompensationIndex(rounded) }
                     }
                 }
 

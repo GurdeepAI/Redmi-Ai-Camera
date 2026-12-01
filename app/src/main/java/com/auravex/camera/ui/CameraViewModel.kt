@@ -13,6 +13,8 @@ data class ManualSettings(
     val whiteBalanceKelvin: Int = 5500,
     val zoom: Float = 1f,
     val exposureCompensationIndex: Int = 0,
+    val focusDistanceDiopters: Float = 0f,
+    val manualFocusEnabled: Boolean = false,
     val manualMode: Boolean = false
 )
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
@@ -29,5 +31,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun updateWhiteBalance(value: Int) { _settings.value = _settings.value.copy(whiteBalanceKelvin = value.coerceIn(2000, 10000)) }
     fun updateZoom(value: Float) { _settings.value = _settings.value.copy(zoom = value.coerceIn(1f, 10f)) }
     fun updateExposureCompensation(value: Int) { _settings.value = _settings.value.copy(exposureCompensationIndex = value) }
-    fun setManual(enabled: Boolean) { _settings.value = _settings.value.copy(manualMode = enabled) }
+    fun updateFocusDistance(value: Float) { _settings.value = _settings.value.copy(focusDistanceDiopters = value.coerceAtLeast(0f)) }
+    fun setManualFocus(enabled: Boolean) { _settings.value = _settings.value.copy(manualFocusEnabled = enabled) }
+    fun setManual(enabled: Boolean) { _settings.value = _settings.value.copy(manualMode = enabled, manualFocusEnabled = if (enabled) _settings.value.manualFocusEnabled else false) }
 }

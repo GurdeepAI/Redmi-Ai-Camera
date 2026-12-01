@@ -88,6 +88,16 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val exposureRange = activeCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
     val exposureCompRange = activeCamera?.exposureCompensationRange ?: (0..0)
     val exposureCompStep = activeCamera?.exposureCompensationStep ?: 0f
+    val resetCameraControls = {
+        viewModel.resetCameraSettings()
+        viewModel.setManual(false)
+        mode = "PHOTO"
+        flashMode = ImageCapture.FLASH_MODE_OFF
+        cameraController.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+        runCatching { cameraController.cameraControl?.setZoomRatio(1f) }
+        runCatching { cameraController.cameraControl?.setExposureCompensationIndex(0) }
+        viewModel.setControlStatus("Camera settings reset to automatic defaults")
+    }
 
     LaunchedEffect(
         hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
@@ -303,10 +313,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         onClick = {
                             alternateCamera?.let { next ->
                                 selectedCameraId = next.id
-                                viewModel.setManual(false)
-                                mode = "PHOTO"
-                                flashMode = ImageCapture.FLASH_MODE_OFF
-                                cameraController.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+                                resetCameraControls()
                                 viewModel.setControlStatus("Switching to ${next.facing.lowercase()} camera…")
                             }
                         }
@@ -366,7 +373,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     ) {
                         Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(30.dp))
                     }
-                    TextButton(onClick = { mode = "PHOTO"; viewModel.setManual(false) }) { Text("AUTO", color = Color.LightGray) }
+                    TextButton(onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
                 }
             }
         }
@@ -412,6 +419,7 @@ private fun CameraSummary(camera: CameraDeviceSummary) {
         " • Manual sensor " + camera.manualSensor + " • Manual WB " + camera.manualPostProcessing +
         " • OIS " + camera.opticalStabilization + " • Min focus " +
         String.format("%.1f D", camera.minimumFocusDistanceDiopters) +
+        " • Focal length " + (camera.focalLengthsMm.joinToString("/") { String.format("%.1f", it) } + " mm") +
         " • Physical IDs " + camera.physicalCameraIds.size + " • " + camera.hardwareLevel
     Text(details, color = Color.White, style = MaterialTheme.typography.bodySmall)
 }

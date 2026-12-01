@@ -1,0 +1,64 @@
+package com.auravex.camera.camera
+import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.graphics.ImageFormat
+
+data class CameraDeviceSummary(
+    val id: String,
+    val facing: String,
+    val focalLengthsMm: List<Float>,
+    val megapixels: Double,
+    val rawSupported: Boolean,
+    val manualSensor: Boolean,
+    val opticalStabilization: Boolean,
+    val isoRange: IntRange?,
+    val exposureRangeNs: LongRange?,
+    val maxDigitalZoom: Float,
+    val hardwareLevel: String
+)
+class CameraCapabilityRepository(context: Context) {
+    private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    fun discover(): List<CameraDeviceSummary> = runCatching {
+        manager.cameraIdList.map { id ->
+            val c = manager.getCameraCharacteristics(id)
+            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val sizes = map?.getOutputSizes(ImageFormat.JPEG).orEmpty()
+            val largest = sizes.maxByOrNull { it.width.toLong() * it.height }
+            val pixels = largest?.let { it.width.toDouble() * it.height } ?: 0.0
+            val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
+                CameraCharacteristics.LENS_FACING_BACK -> "Back"
+                CameraCharacteristics.LENS_FACING_FRONT -> "Front"
+                CameraCharacteristics.LENS_FACING_EXTERNAL -> "External"
+                else -> "Unknown"
+            }
+            val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES).orEmpty()
+            val raw = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+            val manual = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)
+            val ois = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION).orEmpty()
+                .contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON)
+            val level = when (c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "Legacy"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "Limited"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "Full"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "Level 3"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "External"
+                else -> "Unknown"
+            }
+            CameraDeviceSummary(
+                id = id,
+                facing = facing,
+                focalLengthsMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty(),
+                megapixels = pixels / 1_000_000.0,
+                rawSupported = raw,
+                manualSensor = manual,
+                opticalStabilization = ois,
+                isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)?.let { it.lower..it.upper },
+                exposureRangeNs = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)?.let { it.lower..it.upper },
+                maxDigitalZoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f,
+                hardwareLevel = level
+            )
+        }
+    }.getOrDefault(emptyList())
+}

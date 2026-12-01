@@ -16,7 +16,8 @@
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - Local photo gallery for captures saved in Pictures/AURAVEX, with thumbnail selection and review.
 - Photo review with EXIF metadata inspection and secure Android Sharesheet sharing.
-- GitHub Actions debug APK build.
+- Centralised defensive bounds for ISO, shutter time, white balance, zoom and focus values, with JVM unit tests.
+- GitHub Actions runs unit tests before assembling the debug APK.
 
 Manual Camera2 request options are configured to flow into CameraX repeating and still capture requests. The handset's actual supported ranges, resulting image appearance and saved-photo metadata still require physical-device validation. The white-balance Kelvin-to-gain conversion is an approximation and needs calibration against device output.
 

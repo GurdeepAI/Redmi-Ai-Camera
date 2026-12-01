@@ -10,6 +10,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.net.Uri
 import android.content.Intent
+import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.widget.ImageView
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -63,6 +66,36 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var selectedCameraId by remember { mutableStateOf("") }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var showPhotoReview by remember { mutableStateOf(false) }
+    var photoMetadata by remember { mutableStateOf("Reading photo metadata…") }
+
+    LaunchedEffect(showPhotoReview, lastPhotoUri) {
+        val uri = lastPhotoUri
+        if (showPhotoReview && uri != null) {
+            photoMetadata = withContext(Dispatchers.IO) {
+                runCatching {
+                    val exif = context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
+                        ?: return@runCatching "Metadata unavailable"
+                    val fields = listOf(
+                        "Date" to exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                        "Camera" to listOfNotNull(
+                            exif.getAttribute(ExifInterface.TAG_MAKE)?.takeIf { it.isNotBlank() },
+                            exif.getAttribute(ExifInterface.TAG_MODEL)?.takeIf { it.isNotBlank() }
+                        ).joinToString(" ").ifBlank { null },
+                        "ISO" to exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS),
+                        "Exposure" to exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)?.let { "${it}s" },
+                        "Focal length" to exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.let { "${it}mm" },
+                        "Dimensions" to run {
+                            val width = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
+                            val height = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
+                            if (width > 0 && height > 0) "${width} × ${height}" else null
+                        }
+                    ).filter { !it.second.isNullOrBlank() }
+                    if (fields.isEmpty()) "No EXIF metadata embedded in this photo"
+                    else fields.joinToString("   •   ") { "${it.first}: ${it.second}" }
+                }.getOrElse { "Could not read photo metadata" }
+            }
+        }
+    }
 
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
@@ -411,6 +444,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     )
                     Text(
                         "Original JPEG saved in Pictures/AURAVEX",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        photoMetadata,
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )

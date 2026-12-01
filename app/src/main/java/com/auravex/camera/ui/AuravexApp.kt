@@ -128,7 +128,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             ) {
                 if (hasCameraPermission) {
                     CameraPreview(cameraController, Modifier.fillMaxSize()) { focused ->
-                        Toast.makeText(context, if (focused) "Focus locked" else "Focus request sent", Toast.LENGTH_SHORT).show()\n                    }
+                        Toast.makeText(context, if (focused) "Focus locked" else "Focus request sent", Toast.LENGTH_SHORT).show()
+                    }
                 } else {
                     Column(
                         Modifier.fillMaxSize().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp),

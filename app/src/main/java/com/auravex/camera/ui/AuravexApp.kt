@@ -2,10 +2,10 @@ package com.auravex.camera.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Settings
@@ -14,133 +14,215 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
-import androidx.camera.view.LifecycleCameraController
-import androidx.camera.core.CameraSelector
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.runtime.DisposableEffect
-import com.auravex.camera.camera.capturePhoto
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.camera.core.CameraSelector
+import androidx.camera.view.LifecycleCameraController
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auravex.camera.camera.CameraDeviceSummary
+import com.auravex.camera.camera.ManualCameraControls
+import com.auravex.camera.camera.capturePhoto
+
+private val Gold = Color(0xFFD5B77A)
+private val Screen = Color(0xFF090C10)
+private val Panel = Color(0xFF151C22)
 
 @Composable
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraController = remember { LifecycleCameraController(context).apply { cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA } }
+    val cameraController = remember {
+        LifecycleCameraController(context).apply {
+            cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+        }
+    }
     DisposableEffect(hasCameraPermission, lifecycleOwner) {
         if (hasCameraPermission) cameraController.bindToLifecycle(lifecycleOwner)
         onDispose { cameraController.unbind() }
     }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf("PHOTO") }
-    var selectedFilter by remember { mutableStateOf("NATURAL") }
     var showDiagnostics by remember { mutableStateOf(false) }
 
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
     }
 
-    Scaffold(containerColor = Color(0xFF090C10)) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val backCamera = cameras.firstOrNull { it.facing == "Back" }
+    val manualSensorSupported = backCamera?.manualSensor == true
+    val manualWbSupported = backCamera?.manualPostProcessing == true
+    val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
+    val isoRange = backCamera?.isoRange ?: (50..3200)
+    val exposureRange = backCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
+
+    LaunchedEffect(
+        hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
+        settings.whiteBalanceKelvin, manualSensorSupported, manualWbSupported
+    ) {
+        if (hasCameraPermission && settings.manualMode) {
+            ManualCameraControls.apply(
+                controller = cameraController,
+                iso = settings.iso.coerceIn(isoRange.first, isoRange.last),
+                exposureTimeNs = settings.exposureTimeNs.coerceIn(exposureRange.first, exposureRange.last),
+                whiteBalanceKelvin = settings.whiteBalanceKelvin,
+                manualExposure = manualSensorSupported,
+                manualWhiteBalance = manualWbSupported
+            )
+        } else if (hasCameraPermission) {
+            ManualCameraControls.reset(cameraController)
+        }
+    }
+
+    Scaffold(containerColor = Screen) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // All navigation and settings controls remain outside the live camera preview.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(Modifier.weight(1f)) {
-                    Text("AURAVEX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color(0xFFD5B77A))
-                    Text("COMPUTATIONAL PHOTOGRAPHY", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
+                    Text("AURAVEX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Gold)
+                    Text("PRO CAMERA", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                 }
                 IconButton(onClick = { showDiagnostics = !showDiagnostics }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Camera diagnostics", tint = Color.White)
+                    Icon(Icons.Default.Settings, contentDescription = "Camera information", tint = Color.White)
                 }
-                IconButton(onClick = { viewModel.setManual(!settings.manualMode) }) {
-                    Icon(Icons.Default.Tune, contentDescription = "Manual controls", tint = Color.White)
+                IconButton(onClick = {
+                    val enable = !settings.manualMode
+                    viewModel.setManual(enable)
+                    mode = if (enable) "PRO" else "PHOTO"
+                }) {
+                    Icon(Icons.Default.Tune, contentDescription = "Toggle manual controls", tint = if (settings.manualMode) Gold else Color.White)
                 }
             }
 
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            // Clean viewfinder: deliberately no chips, labels, buttons or floating panels.
+            Box(
+                Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
                 if (hasCameraPermission) {
                     CameraPreview(cameraController, Modifier.fillMaxSize())
                 } else {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF151C22), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.CameraAlt, null, tint = Color(0xFFD5B77A), modifier = Modifier.size(44.dp))
-                            Text("CAMERA ACCESS REQUIRED", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Allow camera access to start the live viewfinder.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = onRequestCameraPermission) { Text("Grant camera access") }
-                        }
+                    Column(
+                        Modifier.fillMaxSize().background(Panel, RoundedCornerShape(18.dp)).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Default.CameraAlt, null, tint = Gold, modifier = Modifier.size(42.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text("CAMERA ACCESS REQUIRED", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Allow camera access to start the live viewfinder.", color = Color.LightGray)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onRequestCameraPermission) { Text("Grant camera access") }
                     }
                 }
-                Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(onClick = { }, label = { Text("LIVE PREVIEW") })
-                    AssistChip(onClick = { }, label = { Text("PRO CONTROLS") })
-                }
+            }
+
+            // Bottom control deck is scrollable on smaller displays and never covers the viewfinder.
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 365.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (showDiagnostics) {
-                    Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
-                        color = Color(0xEE111820), shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("DETECTED CAMERAS", color = Color(0xFFD5B77A), fontWeight = FontWeight.Bold)
-                            if (cameras.isEmpty()) Text("No camera capability data available.", color = Color.White)
+                    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("CAMERA CAPABILITIES", color = Gold, fontWeight = FontWeight.Bold)
+                            if (cameras.isEmpty()) Text("Reading camera capabilities…", color = Color.White)
                             cameras.forEach { CameraSummary(it) }
                         }
                     }
                 }
-            }
 
-            val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Metric("ISO", settings.iso.toString())
-                Metric("SHUTTER", "1/" + (1_000_000_000L / settings.exposureTimeNs).coerceAtLeast(1))
-                Metric("WB", settings.whiteBalanceKelvin.toString() + "K")
-                Metric("ZOOM", String.format("%.1fx", settings.zoom))
-            }
-            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    Metric("ISO", if (settings.manualMode && manualSensorSupported) settings.iso.toString() else "AUTO")
+                    Metric("SHUTTER", if (settings.manualMode && manualSensorSupported) shutterLabel(settings.exposureTimeNs) else "AUTO")
+                    Metric("WHITE BALANCE", if (settings.manualMode && manualWbSupported) "${settings.whiteBalanceKelvin}K" else "AUTO")
+                    Metric("ZOOM", String.format("%.1fx", settings.zoom))
+                }
+
+                if (settings.manualMode) {
+                    Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("MANUAL EXPOSURE", color = Gold, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            if (!manualSensorSupported) {
+                                Text("This camera does not advertise manual sensor support. ISO and shutter remain automatic.", color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall)
+                            }
+                            SliderRow(
+                                "ISO", settings.iso.toFloat(), isoRange.first.toFloat(), isoRange.last.toFloat(),
+                                enabled = manualSensorSupported
+                            ) { viewModel.updateIso(it.toInt()) }
+                            SliderRow(
+                                "SHUTTER", settings.exposureTimeNs.toFloat(),
+                                exposureRange.first.toFloat(), exposureRange.last.toFloat(),
+                                enabled = manualSensorSupported,
+                                valueLabel = { shutterLabel(it.toLong()) }
+                            ) { viewModel.updateExposure(it.toLong()) }
+                            HorizontalDivider(color = Color.DarkGray)
+                            Text("WHITE BALANCE", color = Gold, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            if (!manualWbSupported) {
+                                Text("Manual white balance is not advertised by this camera. Auto white balance remains active.", color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall)
+                            }
+                            SliderRow(
+                                "COLOUR TEMPERATURE", settings.whiteBalanceKelvin.toFloat(), 2000f, 10000f,
+                                enabled = manualWbSupported,
+                                valueLabel = { "${it.toInt()} K" }
+                            ) { viewModel.updateWhiteBalance(it.toInt()) }
+                        }
+                    }
+                }
+
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("LENS ZOOM", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                    Text(String.format("%.1fx  /  %.1fx", settings.zoom, maxZoom), color = Color(0xFFD5B77A), style = MaterialTheme.typography.labelSmall)
+                    Text("ZOOM", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    Text(String.format("%.1fx / %.1fx", settings.zoom, maxZoom), color = Gold, style = MaterialTheme.typography.labelSmall)
                 }
                 Slider(
                     value = settings.zoom.coerceIn(1f, maxZoom),
                     onValueChange = { ratio ->
-                        viewModel.updateZoom(ratio.coerceIn(1f, maxZoom))
-                        runCatching { cameraController.cameraControl?.setZoomRatio(ratio.coerceIn(1f, maxZoom)) }
+                        viewModel.updateZoom(ratio)
+                        runCatching { cameraController.cameraControl?.setZoomRatio(ratio) }
                     },
                     valueRange = 1f..maxZoom,
                     enabled = hasCameraPermission && maxZoom > 1f
                 )
-            }
 
-            if (settings.manualMode) {
-                Text("MANUAL CONTROL STATE", color = Color(0xFFD5B77A), style = MaterialTheme.typography.labelLarge)
-                SliderRow("ISO", settings.iso.toFloat(), 50f, 3200f) { viewModel.updateIso(it.toInt()) }
-                SliderRow("SHUTTER (ns)", settings.exposureTimeNs.toFloat(), 100_000f, 500_000_000f) { viewModel.updateExposure(it.toLong()) }
-                SliderRow("WHITE BALANCE (K)", settings.whiteBalanceKelvin.toFloat(), 2000f, 10000f) { viewModel.updateWhiteBalance(it.toInt()) }
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("NATURAL", "CINEMA", "PORTRAIT", "MONO", "VINTAGE", "COOL")) { filter ->
-                    FilterChip(selected = selectedFilter == filter, onClick = { selectedFilter = filter }, label = { Text(filter) })
-                }
-            }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("PHOTO", "PRO", "NIGHT", "PORTRAIT", "VIDEO").forEach { item ->
-                    TextButton(onClick = { mode = item; viewModel.setManual(item == "PRO") }) {
-                        Text(item, color = if (mode == item) Color(0xFFD5B77A) else Color.LightGray)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    listOf("PHOTO", "PRO", "NIGHT", "PORTRAIT", "VIDEO").forEach { item ->
+                        TextButton(onClick = {
+                            mode = item
+                            viewModel.setManual(item == "PRO")
+                        }, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                            Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
-            }
 
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround) {
-                TextButton(onClick = { showDiagnostics = true }) { Text("LENSES") }
-                FilledIconButton(onClick = { if (hasCameraPermission) capturePhoto(context, cameraController) else onRequestCameraPermission() }, modifier = Modifier.size(72.dp), shape = CircleShape) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(32.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    TextButton(onClick = { showDiagnostics = !showDiagnostics }) { Text("CAMERA INFO", color = Color.LightGray) }
+                    FilledIconButton(
+                        onClick = {
+                            if (hasCameraPermission) capturePhoto(context, cameraController)
+                            else onRequestCameraPermission()
+                        },
+                        modifier = Modifier.size(66.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(30.dp))
+                    }
+                    TextButton(onClick = { mode = "PHOTO"; viewModel.setManual(false) }) { Text("AUTO", color = Color.LightGray) }
                 }
-                TextButton(onClick = { showDiagnostics = true }) { Text("INFO") }
             }
         }
     }
@@ -150,18 +232,31 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
 private fun Metric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-private fun SliderRow(label: String, value: Float, min: Float, max: Float, onValue: (Float) -> Unit) {
+private fun SliderRow(
+    label: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    enabled: Boolean = true,
+    valueLabel: (Float) -> String = { it.toLong().toString() },
+    onValue: (Float) -> Unit
+) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
-            Text(value.toLong().toString(), color = Color(0xFFD5B77A), style = MaterialTheme.typography.labelSmall)
+            Text(label, color = if (enabled) Color.White else Color.Gray, style = MaterialTheme.typography.labelSmall)
+            Text(valueLabel(value), color = if (enabled) Gold else Color.Gray, style = MaterialTheme.typography.labelSmall)
         }
-        Slider(value = value.coerceIn(min, max), onValueChange = onValue, valueRange = min..max)
+        Slider(
+            value = value.coerceIn(min, max),
+            onValueChange = onValue,
+            valueRange = min..max,
+            enabled = enabled && max > min
+        )
     }
 }
 
@@ -169,7 +264,13 @@ private fun SliderRow(label: String, value: Float, min: Float, max: Float, onVal
 private fun CameraSummary(camera: CameraDeviceSummary) {
     val details = camera.facing + " • ID " + camera.id + " • " +
         String.format("%.1f", camera.megapixels) + " MP • RAW " + camera.rawSupported +
-        " • Manual " + camera.manualSensor + " • OIS " + camera.opticalStabilization +
-        " • " + camera.hardwareLevel
+        " • Manual sensor " + camera.manualSensor + " • Manual WB " + camera.manualPostProcessing +
+        " • OIS " + camera.opticalStabilization + " • " + camera.hardwareLevel
     Text(details, color = Color.White, style = MaterialTheme.typography.bodySmall)
+}
+
+private fun shutterLabel(ns: Long): String {
+    val seconds = ns.coerceAtLeast(1L) / 1_000_000_000.0
+    return if (seconds >= 1.0) String.format("%.1fs", seconds)
+    else "1/" + (1.0 / seconds).toInt().coerceAtLeast(1)
 }

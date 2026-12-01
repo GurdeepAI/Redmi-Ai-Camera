@@ -7,8 +7,9 @@ This is an engineering checklist, not a claim that the app is already ready for 
 - [ ] Verify manual ISO and shutter against Camera2 capture results and saved-image EXIF.
 - [ ] Verify manual white balance against preview and saved-image output across the Kelvin range.
 - [ ] Verify that unsupported controls are disabled and automatic exposure/white balance can be restored.
-- [ ] Test every physical lens exposed by the handset; do not equate digital zoom with lens switching.
-- [ ] Test autofocus, tap-to-focus, exposure compensation, flash, orientation and low-light capture.
+- [ ] Test front/rear camera switching, selector recovery and camera lifecycle changes.
+- [ ] Verify whether each physical sensor ID is independently selectable; do not equate physical-ID discovery or digital zoom with physical lens switching.
+- [ ] Test manual focus distance against real focus results, autofocus restoration, tap-to-focus, exposure compensation, flash, orientation and low-light capture.
 - [ ] Test image quality, memory pressure, thermal throttling, lifecycle changes, incoming calls and camera contention.
 - [ ] Test accessibility, small screens, large text, dark mode and permission denial/revocation.
 - [ ] Run automated unit, UI and instrumentation tests; triage crashes and ANRs.
@@ -32,6 +33,7 @@ This is an engineering checklist, not a claim that the app is already ready for 
 - [ ] Establish crash reporting, release monitoring, support and a process for security updates.
 
 ## Current known limitations
-- Manual controls are being connected through CameraX Camera2 interop. Device-specific operation and the actual saved-photo result still require physical-device verification.
+- Manual ISO, shutter, white-balance and focus requests are implemented through CameraX Camera2 interop. Device-specific operation and the actual saved-photo result still require physical-device verification.
+- Front/rear camera selection uses Camera2 camera IDs through CameraX filtering. Physical camera IDs are enumerated for diagnostics; independently selectable physical-lens binding is not yet implemented or validated.
 - The app currently has a basic JPEG capture path; RAW/DNG, HDR, night stacking, portrait segmentation, video, gallery/editor and AI processing are not complete.
 - The existing debug build is not a signed production release.

@@ -18,7 +18,8 @@ object ManualCameraControls {
         exposureTimeNs: Long,
         whiteBalanceKelvin: Int,
         manualExposure: Boolean,
-        manualWhiteBalance: Boolean
+        manualWhiteBalance: Boolean,
+        onResult: (Boolean) -> Unit = {}
     ): Boolean = runCatching {
         val cameraControl = controller.cameraControl ?: return false
         val options = CaptureRequestOptions.Builder()
@@ -41,12 +42,16 @@ object ManualCameraControls {
         }
         val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options.build())
         future.addListener({
-            runCatching { future.get() }.onFailure { Log.e("AURAVEX_CAMERA", "Manual camera settings were rejected by the device", it) }
+            val applied = runCatching { future.get(); true }.getOrElse {
+                Log.e("AURAVEX_CAMERA", "Manual camera settings were rejected by the device", it)
+                false
+            }
+            onResult(applied)
         }, Executor { command -> command.run() })
         true
     }.getOrDefault(false)
 
-    fun reset(controller: LifecycleCameraController): Boolean = runCatching {
+    fun reset(controller: LifecycleCameraController, onResult: (Boolean) -> Unit = {}): Boolean = runCatching {
         val cameraControl = controller.cameraControl ?: return false
         val options = CaptureRequestOptions.Builder()
             .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
@@ -54,7 +59,11 @@ object ManualCameraControls {
             .build()
         val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options)
         future.addListener({
-            runCatching { future.get() }.onFailure { Log.e("AURAVEX_CAMERA", "Could not restore automatic camera settings", it) }
+            val applied = runCatching { future.get(); true }.getOrElse {
+                Log.e("AURAVEX_CAMERA", "Could not restore automatic camera settings", it)
+                false
+            }
+            onResult(applied)
         }, Executor { command -> command.run() })
         true
     }.getOrDefault(false)

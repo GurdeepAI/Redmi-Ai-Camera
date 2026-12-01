@@ -17,6 +17,8 @@ data class CameraDeviceSummary(
     val opticalStabilization: Boolean,
     val isoRange: IntRange?,
     val exposureRangeNs: LongRange?,
+    val exposureCompensationRange: IntRange,
+    val exposureCompensationStep: Float,
     val maxDigitalZoom: Float,
     val hardwareLevel: String
 )
@@ -60,6 +62,8 @@ class CameraCapabilityRepository(context: Context) {
                 opticalStabilization = ois,
                 isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)?.let { it.lower..it.upper },
                 exposureRangeNs = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)?.let { it.lower..it.upper },
+                exposureCompensationRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)?.let { it.lower..it.upper } ?: (0..0),
+                exposureCompensationStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.let { if (it.denominator != 0) it.numerator.toFloat() / it.denominator else 0f } ?: 0f,
                 maxDigitalZoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f,
                 hardwareLevel = level
             )

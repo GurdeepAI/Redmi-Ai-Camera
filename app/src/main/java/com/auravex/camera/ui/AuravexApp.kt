@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.camera.core.CameraSelector
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.ImageCapture
 import androidx.camera.view.LifecycleCameraController
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,21 +55,39 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var mode by remember { mutableStateOf("PHOTO") }
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
+    var selectedCameraId by remember { mutableStateOf("") }
 
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
     }
 
     val backCamera = cameras.firstOrNull { it.facing == "Back" }
-    val manualSensorSupported = backCamera?.let { it.manualSensor && it.isoRange != null && it.exposureRangeNs != null } == true
-    val manualWbSupported = backCamera?.manualPostProcessing == true
-    val manualFocusSupported = (backCamera?.minimumFocusDistanceDiopters ?: 0f) > 0f
-    val minimumFocusDistance = backCamera?.minimumFocusDistanceDiopters ?: 0f
-    val maxZoom = cameras.filter { it.facing == "Back" }.maxOfOrNull { it.maxDigitalZoom }?.coerceAtLeast(1f) ?: 1f
-    val isoRange = backCamera?.isoRange ?: (50..3200)
-    val exposureRange = backCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
-    val exposureCompRange = backCamera?.exposureCompensationRange ?: (0..0)
-    val exposureCompStep = backCamera?.exposureCompensationStep ?: 0f
+    LaunchedEffect(cameras) {
+        if (selectedCameraId.isBlank()) selectedCameraId = backCamera?.id ?: cameras.firstOrNull()?.id.orEmpty()
+    }
+    LaunchedEffect(selectedCameraId, hasCameraPermission) {
+        if (!hasCameraPermission || selectedCameraId.isBlank()) return@LaunchedEffect
+        val selector = CameraSelector.Builder()
+            .addCameraFilter { cameraInfos ->
+                cameraInfos.filter { info ->
+                    runCatching { Camera2CameraInfo.from(info).cameraId == selectedCameraId }.getOrDefault(false)
+                }
+            }
+            .build()
+        runCatching { cameraController.cameraSelector = selector }
+            .onFailure { viewModel.setControlStatus("Selected camera is unavailable: ${it.message ?: "binding error"}") }
+    }
+    val activeCamera = cameras.firstOrNull { it.id == selectedCameraId } ?: backCamera
+    val alternateCamera = cameras.firstOrNull { it.facing != activeCamera?.facing && it.facing in listOf("Back", "Front") }
+    val manualSensorSupported = activeCamera?.let { it.manualSensor && it.isoRange != null && it.exposureRangeNs != null } == true
+    val manualWbSupported = activeCamera?.manualPostProcessing == true
+    val manualFocusSupported = (activeCamera?.minimumFocusDistanceDiopters ?: 0f) > 0f
+    val minimumFocusDistance = activeCamera?.minimumFocusDistanceDiopters ?: 0f
+    val maxZoom = activeCamera?.maxDigitalZoom?.coerceAtLeast(1f) ?: 1f
+    val isoRange = activeCamera?.isoRange ?: (50..3200)
+    val exposureRange = activeCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
+    val exposureCompRange = activeCamera?.exposureCompensationRange ?: (0..0)
+    val exposureCompStep = activeCamera?.exposureCompensationStep ?: 0f
 
     LaunchedEffect(
         hasCameraPermission, settings.manualMode, settings.iso, settings.exposureTimeNs,
@@ -278,7 +297,26 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     enabled = hasCameraPermission && maxZoom > 1f
                 )
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        enabled = alternateCamera != null,
+                        onClick = {
+                            alternateCamera?.let { next ->
+                                selectedCameraId = next.id
+                                viewModel.setManual(false)
+                                mode = "PHOTO"
+                                flashMode = ImageCapture.FLASH_MODE_OFF
+                                cameraController.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+                                viewModel.setControlStatus("Switching to ${next.facing.lowercase()} camera…")
+                            }
+                        }
+                    ) {
+                        Text(
+                            if (alternateCamera == null) "CAMERA UNAVAILABLE" else "SWITCH TO ${alternateCamera.facing.uppercase()}",
+                            color = if (alternateCamera == null) Color.Gray else Gold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("PHOTO", "PRO").forEach { item ->
                         TextButton(onClick = {
                             mode = item
@@ -286,6 +324,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                             Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         }
+                    }
                     }
                 }
 
@@ -372,7 +411,8 @@ private fun CameraSummary(camera: CameraDeviceSummary) {
         String.format("%.1f", camera.megapixels) + " MP • RAW " + camera.rawSupported +
         " • Manual sensor " + camera.manualSensor + " • Manual WB " + camera.manualPostProcessing +
         " • OIS " + camera.opticalStabilization + " • Min focus " +
-        String.format("%.1f D", camera.minimumFocusDistanceDiopters) + " • " + camera.hardwareLevel
+        String.format("%.1f D", camera.minimumFocusDistanceDiopters) +
+        " • Physical IDs " + camera.physicalCameraIds.size + " • " + camera.hardwareLevel
     Text(details, color = Color.White, style = MaterialTheme.typography.bodySmall)
 }
 

@@ -6,6 +6,7 @@
     <application
         android:allowBackup="false"
         android:label="AURAVEX"
+        android:icon="@drawable/ic_auravex"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity

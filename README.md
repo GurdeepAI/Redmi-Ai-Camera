@@ -1,47 +1,61 @@
 # AURAVEX Camera
 
-**AURAVEX** is a native Android computational-photography camera project, initially targeted at the **Redmi Note 12 Pro 5G (8 GB RAM, Dimensity 1080)**.
+**AURAVEX** is a native Android camera application project, initially targeted at the **Redmi Note 12 Pro 5G (8 GB RAM, Dimensity 1080)**.
 
 > Capture with intent. Process with intelligence.
 
-## Product direction
+## Current implementation
 
-- Camera2-first hardware access and capability discovery
-- Professional capture controls, subject to device-reported support
-- GPU live colour pipeline and 3D LUTs
-- Multi-frame HDR, low-light processing and AI denoising
-- On-device super-resolution with tiled high-resolution export
-- JPEG/HEIF, DNG and metadata-aware MediaStore export
-- Thermal- and memory-aware scheduling
+- Native Jetpack Compose camera interface with a clear, unobstructed viewfinder.
+- CameraX live preview and JPEG capture to the device's Pictures/AURAVEX folder.
+- Camera2 hardware capability discovery, including manual sensor and manual post-processing support.
+- Camera2 interop controls for manual ISO, shutter time and white-balance gains, subject to hardware support.
+- Digital zoom control, bounded by detected camera capability.
+- Runtime diagnostics showing detected camera capabilities.
+- GitHub Actions debug APK build.
+
+Manual Camera2 request options are configured to flow into CameraX repeating and still capture requests. The handset's actual supported ranges, resulting image appearance and saved-photo metadata still require physical-device validation. The white-balance Kelvin-to-gain conversion is an approximation and needs calibration against device output.
+
+## Product roadmap
+
+- Physical lens switching and robust camera selection.
+- Tap-to-focus, exposure metering, focus controls and exposure compensation.
+- RAW/DNG, HDR, night multi-frame capture and portrait segmentation.
+- Integrated GPU image processing and LUT pipeline.
+- Video capture, stabilisation and audio controls.
+- Gallery, metadata viewer and non-destructive editing.
+- On-device AI scene understanding, denoising and enhancement.
+- Production signing, automated tests, performance and thermal optimisation.
+
+Features are not exposed as working modes until their implementation and validation are complete.
 
 ## Engineering principles
 
 1. Never claim a camera capability until Camera2 reports it.
-2. Keep preview rendering independent from expensive AI inference.
-3. Preserve the original capture; enhancement creates a separate output.
-4. Treat AI upscaling as reconstruction, not genuine sensor resolution.
-5. Degrade enhancement quality gracefully under thermal or memory pressure.
+2. Disable unsupported manual controls rather than pretending they work.
+3. Keep preview rendering independent from expensive AI inference.
+4. Preserve original captures; enhancement creates a separate output.
+5. Treat AI upscaling as reconstruction, not genuine sensor resolution.
 6. Preserve facial texture and avoid destructive beauty processing by default.
-
-## Initial implementation status
-
-This repository starts with the Android application foundation, product branding, build automation and camera capability discovery. Camera streaming, capture, GPU filters and AI models are staged milestones; they are not represented as complete until implemented and tested.
 
 ## Build
 
-Open the project in Android Studio (Koala or newer) and sync Gradle. Or use the GitHub Actions workflow in `.github/workflows/android.yml`.
+Open the project in Android Studio and sync Gradle, or use the GitHub Actions workflow in `.github/workflows/android.yml`.
 
 - Application ID: `com.auravex.camera`
 - Minimum Android: API 29
 - Compile/target SDK: 35
 - Language: Kotlin
 - UI: Jetpack Compose
+- Camera framework: CameraX 1.6.2 with Camera2 interop
 - Initial device: Redmi Note 12 Pro 5G, 8 GB RAM
 
-## Device validation
+## Device validation and commercial release
 
-A successful cloud build does not prove camera compatibility or 60 FPS performance. Final validation requires installation and testing on the target handset with each physical lens and supported capture mode.
+A successful cloud build does not prove camera compatibility, image quality, performance or stability on a physical handset. Final validation requires testing on the target phone and additional supported devices.
+
+The current CI artifact is a **debug APK**, not a signed production release. Commercial release work—including signed Android App Bundle, privacy policy, Google Play Data safety declaration, store listing, policy review, automated testing and staged rollout—is tracked in [docs/PLAY_STORE_RELEASE_READINESS.md](docs/PLAY_STORE_RELEASE_READINESS.md).
 
 ## Privacy
 
-Camera and microphone access are requested only for relevant features. The initial app does not upload photographs. Any future cloud enhancement must be opt-in and clearly disclosed.
+The current build requests camera access for preview and capture. The unused microphone permission has been removed. The current camera path saves captures locally and does not include a cloud upload feature. Any future analytics, cloud processing or additional permission will require clear disclosure and policy review.

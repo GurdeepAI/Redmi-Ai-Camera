@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
 import androidx.camera.view.LifecycleCameraController
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +52,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf("PHOTO") }
     var showDiagnostics by remember { mutableStateOf(false) }
+    var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
 
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
@@ -232,6 +234,28 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                             Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         }
+                    }
+                }
+
+                val flashAvailable = cameraController.cameraInfo?.hasFlashUnit() == true
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(
+                        enabled = flashAvailable,
+                        onClick = {
+                            flashMode = when (flashMode) {
+                                ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
+                                ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+                                else -> ImageCapture.FLASH_MODE_OFF
+                            }
+                            cameraController.imageCaptureFlashMode = flashMode
+                        }
+                    ) {
+                        val flashLabel = when (flashMode) {
+                            ImageCapture.FLASH_MODE_AUTO -> "FLASH AUTO"
+                            ImageCapture.FLASH_MODE_ON -> "FLASH ON"
+                            else -> "FLASH OFF"
+                        }
+                        Text(if (flashAvailable) flashLabel else "FLASH UNAVAILABLE", color = if (flashAvailable) Gold else Color.Gray)
                     }
                 }
 

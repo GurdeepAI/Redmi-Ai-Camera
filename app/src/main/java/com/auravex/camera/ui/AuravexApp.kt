@@ -19,6 +19,8 @@ import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.widget.ImageView
+import android.graphics.Bitmap
+import android.util.Size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Settings
@@ -462,9 +464,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         galleryUris.isEmpty() -> Text("No photos found in Pictures/AURAVEX yet.", color = Color.LightGray)
                         else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(galleryUris) { photoUri ->
-                                AndroidView(factory = { viewContext -> ImageView(viewContext).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = "Saved AURAVEX photo" } },
-                                    update = { imageView -> imageView.setImageURI(photoUri); imageView.setOnClickListener { lastPhotoUri = photoUri; showGallery = false; showPhotoReview = true } },
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                                GalleryThumbnail(photoUri) {
+                                    lastPhotoUri = photoUri
+                                    showGallery = false
+                                    showPhotoReview = true
+                                }
                             }
                         }
                     }
@@ -540,6 +544,25 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
 }
 
+@Composable
+private fun GalleryThumbnail(uri: Uri, onClick: () -> Unit) {
+    val context = LocalContext.current
+    var thumbnail by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(uri) {
+        thumbnail = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.loadThumbnail(uri, Size(360, 360), null) }.getOrNull()
+        }
+    }
+    AndroidView(
+        factory = { viewContext -> ImageView(viewContext).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Saved AURAVEX photo"
+            setOnClickListener { onClick() }
+        } },
+        update = { imageView -> imageView.setImageBitmap(thumbnail); imageView.setOnClickListener { onClick() } },
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+    )
+}
 @Composable
 private fun Metric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {

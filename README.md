@@ -8,18 +8,19 @@
 
 - Native Jetpack Compose camera interface with a clear, unobstructed viewfinder.
 - CameraX live preview and JPEG capture to the device's Pictures/AURAVEX folder.
-- Camera2 hardware capability discovery, including manual sensor and manual post-processing support.
-- Camera2 interop controls for manual ISO, shutter time and white-balance gains, subject to hardware support.
-- Digital zoom control, bounded by detected camera capability.
-- Runtime diagnostics showing detected camera capabilities.
+- Camera2 hardware capability discovery, including manual sensor, manual post-processing, minimum focus distance and logical-to-physical camera IDs.
+- CameraX camera selection filtered by Camera2 camera ID, with front/rear switching where both are exposed to the app.
+- Camera2 interop controls for manual ISO, shutter time, white-balance gains and lens focus distance, subject to hardware support.
+- Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
+- Runtime diagnostics showing detected camera capabilities and physical sensor counts.
 - GitHub Actions debug APK build.
 
 Manual Camera2 request options are configured to flow into CameraX repeating and still capture requests. The handset's actual supported ranges, resulting image appearance and saved-photo metadata still require physical-device validation. The white-balance Kelvin-to-gain conversion is an approximation and needs calibration against device output.
 
 ## Product roadmap
 
-- Physical lens switching and robust camera selection.
-- Tap-to-focus, exposure metering, focus controls and exposure compensation.
+- Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
+- Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
 - RAW/DNG, HDR, night multi-frame capture and portrait segmentation.
 - Integrated GPU image processing and LUT pipeline.
 - Video capture, stabilisation and audio controls.

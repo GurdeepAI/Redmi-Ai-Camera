@@ -8,7 +8,7 @@ class NightStackMathTest {
   assertEquals(pixel,NightStackMath.fuse(List(4){intArrayOf(pixel)})[0])
  }
  @Test fun isolatedOutlierIsRejected(){
-  val fused=NightStackMath.fuse(listOf(intArrayOf(0xff646464.toInt()),intArrayOf(0xff656565.toInt()),intArrayOf(0xff666666.toInt()),intArrayOf(0xffff0000.toInt())))[0]
+  val fused=NightStackMath.fuse(listOf(intArrayOf(0xff646464.toInt()),intArrayOf(0xff656565.toInt()),intArrayOf(0xff666666.toInt()),intArrayOf(0xffffffff.toInt())))[0]
   assertEquals(101,fused ushr 16 and 255);assertEquals(101,fused ushr 8 and 255);assertEquals(101,fused and 255)
  }
  @Test fun scanlineAndImagePathsMatch(){

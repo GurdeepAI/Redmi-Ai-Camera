@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object HdrCapture {
     private const val TIMEOUT_MS = 25_000L
-    private const val MAX_OUTPUT_PIXELS = 2_000_000L
+    private const val MAX_OUTPUT_PIXELS = 6_000_000L
 
     fun capture(
         context: Context,
@@ -94,13 +94,20 @@ object HdrCapture {
                     require(bitmaps.all { it.width == width && it.height == height }) {
                         "Bracket frames have inconsistent dimensions"
                     }
-                    val pixelArrays = bitmaps.map { bitmap ->
-                        IntArray(width * height).also { bitmap.getPixels(it, 0, width, 0, 0, width, height) }
-                    }
-                    val mergedPixels = HdrFusionMath.fuse(pixelArrays[0], pixelArrays[1], pixelArrays[2])
                     val merged = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    // Process one scanline at a time to avoid three full-size pixel arrays.
+                    val underRow = IntArray(width)
+                    val baseRow = IntArray(width)
+                    val overRow = IntArray(width)
+                    val outputRow = IntArray(width)
                     try {
-                        merged.setPixels(mergedPixels, 0, width, 0, 0, width, height)
+                        for (y in 0 until height) {
+                            bitmaps[0].getPixels(underRow, 0, width, 0, y, width, 1)
+                            bitmaps[1].getPixels(baseRow, 0, width, 0, y, width, 1)
+                            bitmaps[2].getPixels(overRow, 0, width, 0, y, width, 1)
+                            HdrFusionMath.fuseInto(underRow, baseRow, overRow, outputRow)
+                            merged.setPixels(outputRow, 0, width, 0, y, width, 1)
+                        }
                         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
                         val values = ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "AURAVEX_HDR_$stamp.jpg")

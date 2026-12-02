@@ -57,6 +57,7 @@ import com.auravex.camera.camera.capturePhoto
 import com.auravex.camera.camera.RawDngCapture
 import com.auravex.camera.camera.HdrCapture
 import com.auravex.camera.camera.NightCapture
+import com.auravex.camera.camera.PortraitPhotoProcessor
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -102,6 +103,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var rawCaptureInProgress by remember { mutableStateOf(false) }
     var hdrCaptureInProgress by remember { mutableStateOf(false) }
     var nightCaptureInProgress by remember { mutableStateOf(false) }
+    var portraitCaptureInProgress by remember { mutableStateOf(false) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
     DisposableEffect(cameraController) {
@@ -495,10 +497,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("PHOTO", "PRO", "VIDEO").forEach { item ->
+                    listOf("PHOTO", "PORTRAIT", "PRO", "VIDEO").forEach { item ->
                         TextButton(enabled = videoRecording == null, onClick = {
                             mode = item
                             viewModel.setManual(item == "PRO")
+                            if (item == "PORTRAIT") viewModel.setControlStatus("Portrait mode uses on-device subject segmentation after capture")
                             if (item == "VIDEO") viewModel.setControlStatus("Silent video mode ready")
                         }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                             Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
@@ -639,7 +642,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 ) {
                     TextButton(onClick = { showGallery = true }) { Text("GALLERY", color = Gold) }
                     FilledIconButton(
-                        enabled = hasCameraPermission && !videoFinalizing && !rawCaptureInProgress && !hdrCaptureInProgress,
+                        enabled = hasCameraPermission && !videoFinalizing && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && !portraitCaptureInProgress,
                         onClick = {
                             if (!hasCameraPermission) {
                                 onRequestCameraPermission()
@@ -693,6 +696,30 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         viewModel.setControlStatus("Could not start video: ${it.message ?: "camera error"}")
                                     }
                                 }
+                            } else if (mode == "PORTRAIT") {
+                                portraitCaptureInProgress = true
+                                viewModel.setControlStatus("Capturing portrait source…")
+                                capturePhoto(context, cameraController) { sourceUri ->
+                                    viewModel.setControlStatus("Segmenting subject and rendering background blur…")
+                                    PortraitPhotoProcessor.process(context, sourceUri) { result ->
+                                        portraitCaptureInProgress = false
+                                        result.onSuccess { portraitUri ->
+                                            lastPhotoUri = portraitUri
+                                            lastPhotoIsRaw = false
+                                            photoMimeType = "image/jpeg"
+                                            showPhotoReview = true
+                                            viewModel.setControlStatus("Portrait JPEG saved separately; original photo preserved")
+                                            Toast.makeText(context, "Portrait photo saved", Toast.LENGTH_SHORT).show()
+                                        }.onFailure { error ->
+                                            lastPhotoUri = sourceUri
+                                            lastPhotoIsRaw = false
+                                            photoMimeType = "image/jpeg"
+                                            showPhotoReview = true
+                                            viewModel.setControlStatus("Portrait processing unavailable; original preserved: ${error.message ?: "segmentation failed"}")
+                                            Toast.makeText(context, "Portrait effect unavailable; original photo kept", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
                             } else {
                                 capturePhoto(context, cameraController) { uri ->
                                     lastPhotoUri = uri
@@ -707,7 +734,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     ) {
                         Icon(
                             Icons.Default.CameraAlt,
-                            contentDescription = if (mode == "VIDEO") "Start or stop silent video recording" else "Capture photo",
+                            contentDescription = if (mode == "VIDEO") "Start or stop silent video recording" else if (mode == "PORTRAIT") "Capture portrait photo" else "Capture photo",
                             modifier = Modifier.size(30.dp)
                         )
                     }

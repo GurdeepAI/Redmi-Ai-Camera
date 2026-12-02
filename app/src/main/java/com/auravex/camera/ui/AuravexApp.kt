@@ -58,6 +58,7 @@ import com.auravex.camera.camera.RawDngCapture
 import com.auravex.camera.camera.HdrCapture
 import com.auravex.camera.camera.NightCapture
 import com.auravex.camera.camera.PortraitPhotoProcessor
+import com.auravex.camera.camera.GpuImageProcessor
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -104,6 +105,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var hdrCaptureInProgress by remember { mutableStateOf(false) }
     var nightCaptureInProgress by remember { mutableStateOf(false) }
     var portraitCaptureInProgress by remember { mutableStateOf(false) }
+    var gpuProcessingUri by remember { mutableStateOf<Uri?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
     DisposableEffect(cameraController) {
@@ -854,6 +856,10 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         ) {
                             Text("SHARE", color = Gold)
                         }
+                        TextButton(
+                            enabled = !lastPhotoIsRaw && gpuProcessingUri == null,
+                            onClick = { gpuProcessingUri = lastPhotoUri }
+                        ) { Text(if (gpuProcessingUri != null) "PROCESSING…" else "GPU ENHANCE", color = Gold) }
                         TextButton(onClick = { showPhotoReview = false }) {
                             Text("CLOSE", color = Gold)
                         }

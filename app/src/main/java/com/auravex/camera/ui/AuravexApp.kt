@@ -13,6 +13,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.net.Uri
 import android.content.Intent
+import android.content.ContentValues
 import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
@@ -38,10 +39,19 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.ImageCapture
 import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.CameraController
+import androidx.camera.view.video.AudioConfig
+import androidx.camera.video.ExperimentalVideo
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoRecordEvent
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.auravex.camera.camera.CameraDeviceSummary
 import com.auravex.camera.camera.ManualCameraControls
 import com.auravex.camera.camera.capturePhoto
@@ -51,6 +61,7 @@ private val Screen = Color(0xFF090C10)
 private val Panel = Color(0xFF151C22)
 
 @Composable
+@OptIn(ExperimentalVideo::class)
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -77,6 +88,14 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var showGallery by remember { mutableStateOf(false) }
     var galleryUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var galleryLoading by remember { mutableStateOf(false) }
+    var videoRecording by remember { mutableStateOf<Recording?>(null) }
+    var videoRecordingStarted by remember { mutableStateOf(false) }
+    var videoFinalizing by remember { mutableStateOf(false) }
+    val latestVideoRecording by rememberUpdatedState(videoRecording)
+
+    DisposableEffect(cameraController) {
+        onDispose { latestVideoRecording?.stop() }
+    }
 
     LaunchedEffect(showGallery) {
         if (showGallery) {
@@ -149,6 +168,18 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         runCatching { cameraController.cameraSelector = selector }
             .onFailure { viewModel.setControlStatus("Selected camera is unavailable: ${it.message ?: "binding error"}") }
     }
+    LaunchedEffect(mode, hasCameraPermission) {
+        if (hasCameraPermission) {
+            val useCases = if (mode == "VIDEO") {
+                CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE
+            } else {
+                CameraController.IMAGE_CAPTURE
+            }
+            runCatching { cameraController.setEnabledUseCases(useCases) }
+                .onFailure { viewModel.setControlStatus("Could not configure ${mode.lowercase()} camera: ${it.message ?: "unsupported use case"}") }
+        }
+    }
+
     val activeCamera = cameras.firstOrNull { it.id == selectedCameraId } ?: backCamera
     val alternateCamera = cameras.firstOrNull { it.facing != activeCamera?.facing && it.facing in listOf("Back", "Front") }
     val manualSensorSupported = activeCamera?.let { it.manualSensor && it.isoRange != null && it.exposureRangeNs != null } == true
@@ -396,10 +427,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("PHOTO", "PRO").forEach { item ->
-                        TextButton(onClick = {
+                    listOf("PHOTO", "PRO", "VIDEO").forEach { item ->
+                        TextButton(enabled = videoRecording == null, onClick = {
                             mode = item
                             viewModel.setManual(item == "PRO")
+                            if (item == "VIDEO") viewModel.setControlStatus("Silent video mode ready")
                         }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                             Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         }
@@ -436,16 +468,74 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 ) {
                     TextButton(onClick = { showGallery = true }) { Text("GALLERY", color = Gold) }
                     FilledIconButton(
+                        enabled = hasCameraPermission && !videoFinalizing,
                         onClick = {
-                            if (hasCameraPermission) capturePhoto(context, cameraController) { uri -> lastPhotoUri = uri }
-                            else onRequestCameraPermission()
+                            if (!hasCameraPermission) {
+                                onRequestCameraPermission()
+                            } else if (mode == "VIDEO") {
+                                val activeRecording = videoRecording
+                                if (activeRecording != null) {
+                                    videoFinalizing = true
+                                    viewModel.setControlStatus("Finalizing video…")
+                                    activeRecording.stop()
+                                } else {
+                                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                                    val values = ContentValues().apply {
+                                        put(MediaStore.MediaColumns.DISPLAY_NAME, "AURAVEX_$stamp.mp4")
+                                        put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                                        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/AURAVEX")
+                                    }
+                                    val output = MediaStoreOutputOptions.Builder(
+                                        context.contentResolver,
+                                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                    ).setContentValues(values).build()
+                                    runCatching {
+                                        cameraController.startRecording(
+                                            output,
+                                            AudioConfig.AUDIO_DISABLED,
+                                            context.mainExecutor,
+                                            androidx.core.util.Consumer { event ->
+                                                when (event) {
+                                                    is VideoRecordEvent.Start -> {
+                                                        videoRecordingStarted = true
+                                                        viewModel.setControlStatus("Recording video (silent)")
+                                                    }
+                                                    is VideoRecordEvent.Finalize -> {
+                                                        videoRecording = null
+                                                        videoRecordingStarted = false
+                                                        videoFinalizing = false
+                                                        if (event.hasError()) {
+                                                            viewModel.setControlStatus("Video recording failed: ${event.error}")
+                                                        } else {
+                                                            viewModel.setControlStatus("Video saved to Movies/AURAVEX")
+                                                            Toast.makeText(context, "Video saved", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ).also { videoRecording = it }
+                                        viewModel.setControlStatus("Starting video…")
+                                    }.onFailure {
+                                        videoRecording = null
+                                        videoRecordingStarted = false
+                                        videoFinalizing = false
+                                        viewModel.setControlStatus("Could not start video: ${it.message ?: "camera error"}")
+                                    }
+                                }
+                            } else {
+                                capturePhoto(context, cameraController) { uri -> lastPhotoUri = uri }
+                            }
                         },
                         modifier = Modifier.size(66.dp),
                         shape = CircleShape
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = "Capture photo", modifier = Modifier.size(30.dp))
+                        Icon(
+                            if (mode == "VIDEO" && videoRecordingStarted) Icons.Default.Stop else Icons.Default.CameraAlt,
+                            contentDescription = if (mode == "VIDEO") "Start or stop silent video recording" else "Capture photo",
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
-                    TextButton(onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
+                    TextButton(enabled = videoRecording == null, onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
                 }
             }
         }

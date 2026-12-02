@@ -13,6 +13,9 @@ data class CameraDeviceSummary(
     val focalLengthsMm: List<Float>,
     val megapixels: Double,
     val rawSupported: Boolean,
+    val rawOutputSizes: List<String>,
+    val videoOutputSizes: List<String>,
+    val targetFpsRanges: List<String>,
     val manualSensor: Boolean,
     val manualPostProcessing: Boolean,
     val opticalStabilization: Boolean,
@@ -33,6 +36,17 @@ class CameraCapabilityRepository(context: Context) {
             val sizes = map?.getOutputSizes(ImageFormat.JPEG) ?: emptyArray()
             val largest = sizes.maxByOrNull { it.width.toLong() * it.height }
             val pixels = largest?.let { it.width.toDouble() * it.height } ?: 0.0
+            val rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR)
+                ?.sortedByDescending { it.width.toLong() * it.height }
+                ?.map { "${it.width}×${it.height}" }.orEmpty()
+            val videoSizes = runCatching {
+                map?.getOutputSizes(android.media.MediaRecorder::class.java)
+                    ?.sortedByDescending { it.width.toLong() * it.height }
+                    ?.take(8)
+                    ?.map { "${it.width}×${it.height}" }.orEmpty()
+            }.getOrDefault(emptyList())
+            val fpsRanges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                ?.map { "${it.lower}–${it.upper} fps" }.orEmpty()
             val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
                 CameraCharacteristics.LENS_FACING_BACK -> "Back"
                 CameraCharacteristics.LENS_FACING_FRONT -> "Front"
@@ -59,7 +73,10 @@ class CameraCapabilityRepository(context: Context) {
                 physicalCameraIds = c.physicalCameraIds.toList(),
                 focalLengthsMm = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.toList().orEmpty(),
                 megapixels = pixels / 1_000_000.0,
-                rawSupported = raw,
+                rawSupported = raw && rawSizes.isNotEmpty(),
+                rawOutputSizes = rawSizes,
+                videoOutputSizes = videoSizes,
+                targetFpsRanges = fpsRanges,
                 manualSensor = manual,
                 manualPostProcessing = manualPost,
                 opticalStabilization = ois,

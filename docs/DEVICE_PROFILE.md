@@ -30,3 +30,13 @@ These are planning assumptions, not runtime guarantees. The installed device may
 - [ ] Query OIS/EIS support
 - [ ] Enumerate supported preview and video output combinations
 - [ ] Measure preview cadence and thermal behaviour on device
+
+
+## Runtime stream diagnostics
+
+AURAVEX reports the output stream sizes exposed by each logical camera:
+- RAW_SENSOR output sizes, which are required before a DNG capture path can be offered.
+- MediaRecorder-compatible video sizes (largest eight are shown for compact diagnostics).
+- Advertised auto-exposure target FPS ranges.
+
+These are camera-service capability declarations, not a guarantee that every combination can be configured in one capture session. The eventual RAW implementation must still validate RAW + preview stream combinations and confirm DNG output on the target handset.

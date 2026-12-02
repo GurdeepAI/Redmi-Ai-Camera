@@ -749,6 +749,13 @@ private fun CameraSummary(camera: CameraDeviceSummary) {
         " • Focal length " + (camera.focalLengthsMm.joinToString("/") { String.format("%.1f", it) } + " mm") +
         " • Physical IDs " + camera.physicalCameraIds.size + " • " + camera.hardwareLevel
     Text(details, color = Color.White, style = MaterialTheme.typography.bodySmall)
+    Text(
+        "RAW sizes: " + camera.rawOutputSizes.ifEmpty { listOf("not exposed") }.joinToString(", ") +
+            " • Video sizes: " + camera.videoOutputSizes.ifEmpty { listOf("not reported") }.joinToString(", ") +
+            " • AE FPS: " + camera.targetFpsRanges.ifEmpty { listOf("not reported") }.joinToString(", "),
+        color = Color.LightGray,
+        style = MaterialTheme.typography.bodySmall
+    )
 }
 
 private fun shutterLabel(ns: Long): String {

@@ -12,7 +12,7 @@
 - CameraX camera selection filtered by Camera2 camera ID, with front/rear switching where both are exposed to the app.
 - Camera2 interop controls for manual ISO, shutter time, white-balance gains and lens focus distance, subject to hardware support.
 - Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
-- Runtime diagnostics showing detected camera capabilities, physical sensor counts and reported focal lengths.
+- Runtime diagnostics showing detected camera capabilities, physical sensor counts, focal lengths, RAW_SENSOR output dimensions, video output dimensions and advertised AE frame-rate ranges.
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
 - Photo review with EXIF metadata inspection and secure Android Sharesheet sharing.

@@ -493,17 +493,32 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 viewModel.setControlStatus("Preparing RAW capture…")
                                 cameraController.unbind()
                                 RawDngCapture.capture(context, selectedCameraId) { result ->
-                                    cameraController.bindToLifecycle(lifecycleOwner)
+                                    val previewRestored = runCatching {
+                                        cameraController.bindToLifecycle(lifecycleOwner)
+                                    }.isSuccess || runCatching {
+                                        cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                                        cameraController.bindToLifecycle(lifecycleOwner)
+                                    }.isSuccess
                                     rawCaptureInProgress = false
                                     result.onSuccess { uri ->
-                                        viewModel.setControlStatus("RAW/DNG saved to Pictures/AURAVEX")
-                                        Toast.makeText(context, "RAW/DNG saved", Toast.LENGTH_LONG).show()
+                                        viewModel.setControlStatus(
+                                            if (previewRestored) "RAW/DNG saved to Pictures/AURAVEX"
+                                            else "RAW/DNG saved, but live preview could not restart"
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (previewRestored) "RAW/DNG saved" else "RAW saved; reopen camera to restore preview",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                         lastPhotoUri = uri
                                         lastPhotoIsRaw = true
                                         photoMimeType = "image/x-adobe-dng"
                                         showPhotoReview = true
                                     }.onFailure { error ->
-                                        viewModel.setControlStatus("RAW capture failed: ${error.message ?: "camera error"}")
+                                        viewModel.setControlStatus(
+                                            if (previewRestored) "RAW capture failed: ${error.message ?: "camera error"}"
+                                            else "RAW capture failed and live preview could not restart"
+                                        )
                                         Toast.makeText(context, "RAW capture failed", Toast.LENGTH_LONG).show()
                                     }
                                 }

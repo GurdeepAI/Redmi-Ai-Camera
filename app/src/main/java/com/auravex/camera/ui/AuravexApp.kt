@@ -54,6 +54,9 @@ import java.util.Locale
 import com.auravex.camera.camera.CameraDeviceSummary
 import com.auravex.camera.camera.ManualCameraControls
 import com.auravex.camera.camera.capturePhoto
+import com.auravex.camera.camera.RawDngCapture
+import android.os.Handler
+import android.os.Looper
 
 private val Gold = Color(0xFFD5B77A)
 private val Screen = Color(0xFF090C10)
@@ -91,6 +94,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var videoRecording by remember { mutableStateOf<Recording?>(null) }
     var videoRecordingStarted by remember { mutableStateOf(false) }
     var videoFinalizing by remember { mutableStateOf(false) }
+    var rawCaptureInProgress by remember { mutableStateOf(false) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
     DisposableEffect(cameraController) {
@@ -460,9 +464,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 }
 
                 val flashAvailable = cameraController.cameraInfo?.hasFlashUnit() == true
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        enabled = flashAvailable,
+                        enabled = flashAvailable && mode != "VIDEO" && !rawCaptureInProgress,
                         onClick = {
                             flashMode = when (flashMode) {
                                 ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
@@ -479,6 +483,28 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }
                         Text(if (flashAvailable) flashLabel else "FLASH UNAVAILABLE", color = if (flashAvailable) Gold else Color.Gray)
                     }
+                    if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
+                        TextButton(
+                            enabled = hasCameraPermission && !rawCaptureInProgress && videoRecording == null,
+                            onClick = {
+                                rawCaptureInProgress = true
+                                viewModel.setControlStatus("Preparing RAW capture…")
+                                cameraController.unbind()
+                                RawDngCapture.capture(context, selectedCameraId) { result ->
+                                    cameraController.bindToLifecycle(lifecycleOwner)
+                                    rawCaptureInProgress = false
+                                    result.onSuccess { uri ->
+                                        viewModel.setControlStatus("RAW/DNG saved to Pictures/AURAVEX")
+                                        Toast.makeText(context, "RAW/DNG saved", Toast.LENGTH_LONG).show()
+                                        lastPhotoUri = uri
+                                    }.onFailure { error ->
+                                        viewModel.setControlStatus("RAW capture failed: ${error.message ?: "camera error"}")
+                                        Toast.makeText(context, "RAW capture failed", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        ) { Text(if (rawCaptureInProgress) "CAPTURING RAW…" else "RAW / DNG", color = Gold) }
+                    }
                 }
 
                 Row(
@@ -488,7 +514,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 ) {
                     TextButton(onClick = { showGallery = true }) { Text("GALLERY", color = Gold) }
                     FilledIconButton(
-                        enabled = hasCameraPermission && !videoFinalizing,
+                        enabled = hasCameraPermission && !videoFinalizing && !rawCaptureInProgress,
                         onClick = {
                             if (!hasCameraPermission) {
                                 onRequestCameraPermission()

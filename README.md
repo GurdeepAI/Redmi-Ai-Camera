@@ -13,6 +13,7 @@
 - Camera2 interop controls for manual ISO, shutter time, white-balance gains and lens focus distance, subject to hardware support.
 - Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
 - Runtime diagnostics showing detected camera capabilities, physical sensor counts, focal lengths, RAW_SENSOR output dimensions, video output dimensions and advertised AE frame-rate ranges.
+- Experimental Camera2 RAW_SENSOR-to-DNG still capture, gated by the selected camera's advertised RAW capability and RAW output sizes; the CameraX preview is temporarily released during the dedicated RAW session.
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
 - Photo review with EXIF metadata inspection and secure Android Sharesheet sharing.
@@ -26,7 +27,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 - Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
 - Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
 - Validate gallery thumbnail performance and EXIF field availability across target devices.
-- RAW/DNG, HDR, night multi-frame capture and portrait segmentation.
+- HDR, night multi-frame capture and portrait segmentation. RAW/DNG capture has an experimental implementation and still requires physical-device validation.
 - Integrated GPU image processing and LUT pipeline.
 - Video capture stabilisation and configurable audio (current capture is intentionally silent; microphone access is not requested).
 - Gallery, metadata viewer and non-destructive editing.

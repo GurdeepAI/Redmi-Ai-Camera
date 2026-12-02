@@ -40,3 +40,10 @@ AURAVEX reports the output stream sizes exposed by each logical camera:
 - Advertised auto-exposure target FPS ranges.
 
 These are camera-service capability declarations, not a guarantee that every combination can be configured in one capture session. The eventual RAW implementation must still validate RAW + preview stream combinations and confirm DNG output on the target handset.
+
+
+## Experimental RAW/DNG capture
+
+The app contains a dedicated Camera2 still-capture path for cameras that advertise both the RAW capability and RAW_SENSOR output sizes. It temporarily releases the CameraX controller, opens a Camera2 session with a RAW_SENSOR ImageReader, pairs the resulting TotalCaptureResult with the RAW image, and writes a DNG container through Android's DngCreator into Pictures/AURAVEX.
+
+This is intentionally separate from the normal JPEG path. A RAW-capable flag alone is insufficient: capture-session configuration, image/result pairing, DNG metadata validity, storage completion, camera rebind and thermal/memory behaviour must be tested on the target handset. The RAW button is only shown when Camera2 reports a RAW output path for the selected camera. If the device rejects the session, the app reports the failure and rebinds the normal camera controller.

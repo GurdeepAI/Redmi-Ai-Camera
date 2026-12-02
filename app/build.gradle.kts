@@ -39,6 +39,7 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     val cameraX = "1.6.2"
     implementation("androidx.camera:camera-camera2:$cameraX")

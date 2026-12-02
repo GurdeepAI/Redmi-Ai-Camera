@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object HdrCapture {
     private const val TIMEOUT_MS = 25_000L
-    private const val MAX_OUTPUT_PIXELS = 4_000_000L
+    private const val MAX_OUTPUT_PIXELS = 2_000_000L
 
     fun capture(
         context: Context,

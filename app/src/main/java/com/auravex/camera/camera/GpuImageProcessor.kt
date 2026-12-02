@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.opengl.EGL14
-import android.opengl.EGLExt
 import android.opengl.GLES20
 import android.os.Build
 import android.provider.MediaStore
@@ -14,8 +13,6 @@ import androidx.exifinterface.media.ExifInterface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.max
 
 /** GPU-backed, off-screen still-image renderer. Preview/camera capture never waits on this pipeline. */
 data class GpuImageSettings(
@@ -55,9 +52,7 @@ object GpuImageProcessor {
             vec3 south = texture2D(uTexture, vTexCoord - vec2(0.0, uTexel.y)).rgb;
             vec3 east = texture2D(uTexture, vTexCoord + vec2(uTexel.x, 0.0)).rgb;
             vec3 west = texture2D(uTexture, vTexCoord - vec2(uTexel.x, 0.0)).rgb;
-            vec3 sharpened = center.rgb * (1.0 + 4.0 * uSharpen)
-                           - (north + south + east + west) * (uSharpen * 0.25);
-            vec3 color = mix(center.rgb, sharpened, uSharpen);
+            vec3 color = center.rgb + (center.rgb * 4.0 - north - south - east - west) * uSharpen;
             color *= exp2(uExposure);
             color = (color - 0.5) * uContrast + 0.5;
             float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -101,7 +96,7 @@ object GpuImageProcessor {
             ?: error("Unable to read source photo")
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unsupported source image" }
         var sample = 1
-        while (bounds.outWidth.toLong() / sample * (bounds.outHeight.toLong() / sample) > MAX_PIXELS) sample *= 2
+        while (bounds.outWidth.toLong() / sample * (bounds.outHeight.toLong() / sample) > MAX_PIXELS || bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2
         val bitmap = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
                 inSampleSize = sample

@@ -84,6 +84,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
     var selectedCameraId by remember { mutableStateOf("") }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var lastPhotoIsRaw by remember { mutableStateOf(false) }
+    var photoMimeType by remember { mutableStateOf("image/jpeg") }
     var showPhotoReview by remember { mutableStateOf(false) }
     var photoMetadata by remember { mutableStateOf("Reading photo metadata…") }
     var showGallery by remember { mutableStateOf(false) }
@@ -497,6 +499,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         viewModel.setControlStatus("RAW/DNG saved to Pictures/AURAVEX")
                                         Toast.makeText(context, "RAW/DNG saved", Toast.LENGTH_LONG).show()
                                         lastPhotoUri = uri
+                                        lastPhotoIsRaw = true
+                                        photoMimeType = "image/x-adobe-dng"
+                                        showPhotoReview = true
                                     }.onFailure { error ->
                                         viewModel.setControlStatus("RAW capture failed: ${error.message ?: "camera error"}")
                                         Toast.makeText(context, "RAW capture failed", Toast.LENGTH_LONG).show()
@@ -569,7 +574,12 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                     }
                                 }
                             } else {
-                                capturePhoto(context, cameraController) { uri -> lastPhotoUri = uri }
+                                capturePhoto(context, cameraController) { uri ->
+                                    lastPhotoUri = uri
+                                    lastPhotoIsRaw = false
+                                    photoMimeType = "image/jpeg"
+                                    showPhotoReview = true
+                                }
                             }
                         },
                         modifier = Modifier.size(66.dp),
@@ -625,6 +635,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 GalleryThumbnail(mediaUri) {
                                     if (galleryTab == "PHOTOS") {
                                         lastPhotoUri = mediaUri
+                                        photoMimeType = context.contentResolver.getType(mediaUri) ?: "image/jpeg"
+                                        lastPhotoIsRaw = photoMimeType.contains("dng", ignoreCase = true)
                                         showGallery = false
                                         showPhotoReview = true
                                     } else {
@@ -658,20 +670,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
-                    AndroidView(
-                        factory = { viewContext ->
-                            ImageView(viewContext).apply {
-                                scaleType = ImageView.ScaleType.FIT_CENTER
-                                adjustViewBounds = true
-                                contentDescription = "Most recently captured AURAVEX photo"
-                            }
-                        },
-                        update = { imageView -> imageView.setImageURI(lastPhotoUri) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 520.dp)
-                    )
+                    Text(if (lastPhotoIsRaw) "RAW / DNG REVIEW" else "PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
+                    lastPhotoUri?.let { uri -> PhotoReviewImage(uri, lastPhotoIsRaw) }
                     Text(
-                        "Original JPEG saved in Pictures/AURAVEX",
+                        if (lastPhotoIsRaw) "Original RAW sensor data saved as DNG in Pictures/AURAVEX"
+                        else "Original JPEG saved in Pictures/AURAVEX",
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -686,7 +689,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 val photoUri = lastPhotoUri
                                 if (photoUri != null) {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "image/jpeg"
+                                        type = photoMimeType
                                         putExtra(Intent.EXTRA_STREAM, photoUri)
                                         clipData = android.content.ClipData.newUri(
                                             context.contentResolver, "AURAVEX photo", photoUri
@@ -711,6 +714,49 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PhotoReviewImage(uri: Uri, isRaw: Boolean) {
+    val context = LocalContext.current
+    var rawThumbnail by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    var thumbnailAttempted by remember(uri) { mutableStateOf(false) }
+    LaunchedEffect(uri, isRaw) {
+        if (isRaw) {
+            rawThumbnail = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.loadThumbnail(uri, Size(1200, 1200), null) }.getOrNull()
+            }
+            thumbnailAttempted = true
+        }
+    }
+    if (!isRaw) {
+        AndroidView(
+            factory = { viewContext -> ImageView(viewContext).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "AURAVEX JPEG photo"
+            } },
+            update = { it.setImageURI(uri) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 520.dp)
+        )
+    } else if (rawThumbnail != null) {
+        AndroidView(
+            factory = { viewContext -> ImageView(viewContext).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                contentDescription = "AURAVEX RAW preview thumbnail"
+            } },
+            update = { it.setImageBitmap(rawThumbnail) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 520.dp)
+        )
+    } else {
+        Text(
+            if (thumbnailAttempted) "RAW/DNG saved. This Android device does not provide an embedded preview thumbnail."
+            else "Preparing RAW preview…",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 

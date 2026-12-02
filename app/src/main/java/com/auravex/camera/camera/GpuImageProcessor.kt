@@ -46,6 +46,9 @@ object GpuImageProcessor {
         uniform float uContrast;
         uniform float uSaturation;
         uniform float uSharpen;
+        uniform sampler2D uLut;
+        uniform float uLutEnabled;
+        uniform float uLutSize;
         void main() {
             vec4 center = texture2D(uTexture, vTexCoord);
             vec3 north = texture2D(uTexture, vTexCoord + vec2(0.0, uTexel.y)).rgb;
@@ -57,14 +60,27 @@ object GpuImageProcessor {
             color = (color - 0.5) * uContrast + 0.5;
             float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
             color = mix(vec3(luma), color, uSaturation);
-            gl_FragColor = vec4(clamp(color, 0.0, 1.0), center.a);
+            color = clamp(color, 0.0, 1.0);
+            if (uLutEnabled > 0.5) {
+                float edge = uLutSize - 1.0;
+                vec3 coord = color * edge;
+                float blue0 = floor(coord.b);
+                float blue1 = min(blue0 + 1.0, edge);
+                float x0 = (blue0 * uLutSize + coord.r + 0.5) / (uLutSize * uLutSize);
+                float x1 = (blue1 * uLutSize + coord.r + 0.5) / (uLutSize * uLutSize);
+                float y = (coord.g + 0.5) / uLutSize;
+                vec3 slice0 = texture2D(uLut, vec2(x0, y)).rgb;
+                vec3 slice1 = texture2D(uLut, vec2(x1, y)).rgb;
+                color = mix(slice0, slice1, fract(coord.b));
+            }
+            gl_FragColor = vec4(color, center.a);
         }
     """
 
     /** Reads a JPEG, processes it on an EGL/GLES2 off-screen surface, and saves a new JPEG. */
-    fun processAndSave(context: Context, source: android.net.Uri, settings: GpuImageSettings = GpuImageSettings()): android.net.Uri {
+    fun processAndSave(context: Context, source: android.net.Uri, settings: GpuImageSettings = GpuImageSettings(), lut: CubeLut? = null): android.net.Uri {
         val decoded = decodeBounded(context, source)
-        val rendered = try { render(decoded, settings.bounded()) } finally { if (!decoded.isRecycled) decoded.recycle() }
+        val rendered = try { render(decoded, settings.bounded(), lut) } finally { if (!decoded.isRecycled) decoded.recycle() }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "AURAVEX_GPU_${System.currentTimeMillis()}.jpg")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -120,7 +136,7 @@ object GpuImageProcessor {
         }
     }
 
-    private fun render(bitmap: Bitmap, settings: GpuImageSettings): Bitmap {
+    private fun render(bitmap: Bitmap, settings: GpuImageSettings, lut: CubeLut?): Bitmap {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         check(display != EGL14.EGL_NO_DISPLAY) { "EGL display unavailable" }
         val versions = IntArray(2)
@@ -128,6 +144,7 @@ object GpuImageProcessor {
         var context = EGL14.EGL_NO_CONTEXT
         var surface = EGL14.EGL_NO_SURFACE
         var inputTexture = 0
+        var lutTextureId = 0
         var outputTexture = 0
         var framebuffer = 0
         var program = 0
@@ -146,6 +163,7 @@ object GpuImageProcessor {
             require(bitmap.width <= maxTexture[0] && bitmap.height <= maxTexture[0]) { "Photo exceeds GPU texture limit" }
 
             inputTexture = texture(bitmap.width, bitmap.height, bitmap)
+            if (lut != null) lutTextureId = uploadLutTexture(lut)
             outputTexture = texture(bitmap.width, bitmap.height, null)
             val fb = IntArray(1)
             GLES20.glGenFramebuffers(1, fb, 0)
@@ -176,6 +194,14 @@ object GpuImageProcessor {
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uContrast"), settings.contrast)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSaturation"), settings.saturation)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSharpen"), settings.sharpening)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLutEnabled"), if (lut != null) 1f else 0f)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLutSize"), (lut?.size ?: 2).toFloat())
+            if (lutTextureId != 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextureId)
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uLut"), 1)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            }
             GLES20.glViewport(0, 0, bitmap.width, bitmap.height)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             val pixels = ByteBuffer.allocateDirect(bitmap.width * bitmap.height * 4).order(ByteOrder.nativeOrder())
@@ -195,6 +221,7 @@ object GpuImageProcessor {
             if (program != 0) GLES20.glDeleteProgram(program)
             if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
             if (inputTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(inputTexture), 0)
+            if (lutTextureId != 0) GLES20.glDeleteTextures(1, intArrayOf(lutTextureId), 0)
             if (outputTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(outputTexture), 0)
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
@@ -226,6 +253,22 @@ object GpuImageProcessor {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         if (bitmap != null) android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         else GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        return ids[0]
+    }
+
+    private fun uploadLutTexture(lut: CubeLut): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        val bytes = lut.atlasRgba()
+        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply { put(bytes); position(0) }
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, lut.size * lut.size, lut.size, 0,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
+        check(GLES20.glGetError() == GLES20.GL_NO_ERROR) { "Could not upload LUT texture" }
         return ids[0]
     }
 

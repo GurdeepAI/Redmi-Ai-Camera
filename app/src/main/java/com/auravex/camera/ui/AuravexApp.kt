@@ -41,7 +41,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.CameraController
 import androidx.camera.view.video.AudioConfig
-import androidx.camera.video.ExperimentalVideo
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
@@ -61,7 +60,6 @@ private val Screen = Color(0xFF090C10)
 private val Panel = Color(0xFF151C22)
 
 @Composable
-@OptIn(ExperimentalVideo::class)
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -530,7 +528,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         shape = CircleShape
                     ) {
                         Icon(
-                            if (mode == "VIDEO" && videoRecordingStarted) Icons.Default.Stop else Icons.Default.CameraAlt,
+                            Icons.Default.CameraAlt,
                             contentDescription = if (mode == "VIDEO") "Start or stop silent video recording" else "Capture photo",
                             modifier = Modifier.size(30.dp)
                         )

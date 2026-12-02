@@ -219,6 +219,27 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
+    LaunchedEffect(gpuProcessingUri) {
+        val sourceUri = gpuProcessingUri
+        if (sourceUri != null) {
+            viewModel.setControlStatus("Rendering GPU image enhancement…")
+            val result = withContext(Dispatchers.IO) {
+                runCatching { GpuImageProcessor.processAndSave(context, sourceUri) }
+            }
+            gpuProcessingUri = null
+            result.onSuccess { outputUri ->
+                lastPhotoUri = outputUri
+                lastPhotoIsRaw = false
+                photoMimeType = "image/jpeg"
+                viewModel.setControlStatus("GPU-processed JPEG saved separately; source preserved")
+                Toast.makeText(context, "GPU-enhanced photo saved", Toast.LENGTH_SHORT).show()
+            }.onFailure { error ->
+                viewModel.setControlStatus("GPU processing failed: ${error.message ?: "GPU unavailable"}")
+                Toast.makeText(context, "GPU processing failed; original preserved", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     LaunchedEffect(hasCameraPermission) {
         if (hasCameraPermission) viewModel.discoverCameras()
     }

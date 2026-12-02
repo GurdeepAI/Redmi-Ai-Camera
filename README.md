@@ -16,7 +16,7 @@
 - Experimental Camera2 RAW_SENSOR-to-DNG still capture, gated by the selected camera's advertised RAW capability and RAW output sizes; the CameraX preview is temporarily released during the dedicated RAW session.
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
-- Photo review with EXIF metadata inspection and secure Android Sharesheet sharing.
+- Photo and RAW/DNG review with available EXIF metadata plus MediaStore file name, size, dimensions, format and saved-time details; RAW files use the correct MIME type in Android Sharesheet sharing.
 - Centralised defensive bounds for ISO, shutter time, white balance, zoom and focus values, with JVM unit tests.
 - GitHub Actions runs unit tests before assembling the debug APK.
 
@@ -26,7 +26,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 
 - Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
 - Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
-- Validate gallery thumbnail performance and EXIF field availability across target devices.
+- Validate gallery thumbnail performance and EXIF/DNG metadata field availability across target devices.
 - HDR, night multi-frame capture and portrait segmentation. RAW/DNG capture has an experimental implementation and still requires physical-device validation.
 - Integrated GPU image processing and LUT pipeline.
 - Video capture stabilisation and configurable audio (current capture is intentionally silent; microphone access is not requested).

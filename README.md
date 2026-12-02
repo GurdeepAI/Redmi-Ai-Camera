@@ -15,6 +15,7 @@
 - Runtime diagnostics showing detected camera capabilities, physical sensor counts, focal lengths, RAW_SENSOR output dimensions, video output dimensions and advertised AE frame-rate ranges.
 - Experimental Camera2 RAW_SENSOR-to-DNG still capture, gated by the selected camera's advertised RAW capability and RAW output sizes; the CameraX preview is temporarily released during the dedicated RAW session.
 - Three-frame Camera2 AE-bracket HDR capture, gated by a useful advertised AE compensation range, followed by local exposure fusion into a separate JPEG in Pictures/AURAVEX. The preview is released during capture and restored afterward.
+- Four-frame low-light capture on cameras advertising MANUAL_SENSOR: fixed 1/10 s (or nearest supported exposure) and ISO 800 (clamped to the camera range), followed by bounded-resolution per-channel trimmed-mean temporal denoising into a separate JPEG. The control is hidden when manual sensor capture is unavailable.
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
 - Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
 - Photo and RAW/DNG review with available EXIF metadata plus MediaStore file name, size, dimensions, format and saved-time details; RAW files use the correct MIME type in Android Sharesheet sharing.
@@ -28,7 +29,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 - Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
 - Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
 - Validate gallery thumbnail performance and EXIF/DNG metadata field availability across target devices.
-- Night multi-frame capture and portrait segmentation. HDR exposure fusion and RAW/DNG capture have experimental implementations and still require physical-device validation.
+- Night multi-frame capture has an experimental four-frame implementation with temporal outlier rejection and requires target-device validation for exposure tuning, motion artefacts and image quality. Portrait segmentation remains pending.
 - Integrated GPU image processing and LUT pipeline.
 - Video capture stabilisation and configurable audio (current capture is intentionally silent; microphone access is not requested).
 - Gallery, metadata viewer and non-destructive editing.
@@ -66,6 +67,6 @@ The current CI artifact is a **debug APK**, not a signed production release. Com
 
 ## Privacy
 
-The experimental RAW and HDR capture paths use bounded timeouts, capture-failure reporting and cleanup of temporary Camera2 resources. HDR currently performs display-referred exposure fusion rather than calibrated radiance reconstruction, and does not yet align moving subjects; camera or subject movement can cause ghosting. Both paths still require validation on the target handset.
+The experimental RAW and HDR capture paths use bounded timeouts, capture-failure reporting and cleanup of temporary Camera2 resources. HDR currently performs display-referred exposure fusion rather than calibrated radiance reconstruction, and does not yet align moving subjects; camera or subject movement can cause ghosting. Night mode uses fixed-exposure temporal trimmed averaging without motion alignment; moving subjects can ghost and handheld movement can blur. Both paths still require validation on the target handset.
 
 The current build requests camera access for preview and capture. The unused microphone permission has been removed. The current camera path saves captures locally and does not include a cloud upload feature. Any future analytics, cloud processing or additional permission will require clear disclosure and policy review.

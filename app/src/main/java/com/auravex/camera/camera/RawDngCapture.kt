@@ -7,6 +7,7 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.DngCreator
@@ -17,18 +18,25 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.provider.MediaStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * One-shot Camera2 RAW_SENSOR capture. CameraX must be unbound by the caller
  * before invoking this path and rebound from the completion callback.
  */
 object RawDngCapture {
+    private const val CAPTURE_TIMEOUT_MS = 20_000L
+
     fun capture(context: Context, cameraId: String, onComplete: (Result<Uri>) -> Unit) {
+        val appContext = context.applicationContext
         val thread = HandlerThread("AuravexRawCapture").apply { start() }
         val handler = Handler(thread.looper)
         val mainHandler = Handler(Looper.getMainLooper())
-        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val resolver = context.contentResolver
+        val manager = appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val resolver = appContext.contentResolver
 
         var camera: CameraDevice? = null
         var session: CameraCaptureSession? = null
@@ -36,11 +44,12 @@ object RawDngCapture {
         var characteristics: CameraCharacteristics? = null
         var captureResult: TotalCaptureResult? = null
         var rawImage: Image? = null
-        var completed = false
+        val completed = AtomicBoolean(false)
 
+        lateinit var timeout: Runnable
         fun finish(result: Result<Uri>) {
-            if (completed) return
-            completed = true
+            if (!completed.compareAndSet(false, true)) return
+            handler.removeCallbacks(timeout)
             runCatching { rawImage?.close() }
             rawImage = null
             runCatching { session?.close() }
@@ -53,14 +62,19 @@ object RawDngCapture {
             mainHandler.post { onComplete(result) }
         }
 
+        timeout = Runnable {
+            finish(Result.failure(IllegalStateException("RAW capture timed out; camera did not return a complete RAW frame")))
+        }
+        handler.postDelayed(timeout, CAPTURE_TIMEOUT_MS)
+
         fun writeWhenReady() {
+            if (completed.get()) return
             val image = rawImage ?: return
             val result = captureResult ?: return
             val cameraCharacteristics = characteristics ?: return
             rawImage = null
             try {
-                val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US)
-                    .format(java.util.Date())
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "AURAVEX_RAW_$stamp.dng")
                     put(MediaStore.MediaColumns.MIME_TYPE, "image/x-adobe-dng")
@@ -78,7 +92,9 @@ object RawDngCapture {
                         }
                     }
                     val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    resolver.update(uri, publish, null, null)
+                    check(resolver.update(uri, publish, null, null) > 0) {
+                        "DNG was written but could not be published to the media library"
+                    }
                     image.close()
                     finish(Result.success(uri))
                 } catch (error: Throwable) {
@@ -106,11 +122,11 @@ object RawDngCapture {
                 ?: throw IllegalStateException("No RAW_SENSOR output size is advertised")
             reader = ImageReader.newInstance(rawSize.width, rawSize.height, ImageFormat.RAW_SENSOR, 2)
             reader?.setOnImageAvailableListener({ source ->
-                if (completed) {
-                    source.acquireNextImage()?.close()
+                if (completed.get()) {
+                    runCatching { source.acquireLatestImage()?.close() }
                     return@setOnImageAvailableListener
                 }
-                val next = source.acquireNextImage() ?: return@setOnImageAvailableListener
+                val next = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 rawImage?.close()
                 rawImage = next
                 writeWhenReady()
@@ -118,20 +134,20 @@ object RawDngCapture {
 
             manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(opened: CameraDevice) {
-                    if (completed) {
+                    if (completed.get()) {
                         opened.close()
                         return
                     }
                     camera = opened
-                    val outputReader = reader ?: return finish(Result.failure(
-                        IllegalStateException("RAW image reader was not created")
-                    ))
+                    val outputReader = reader ?: return finish(
+                        Result.failure(IllegalStateException("RAW image reader was not created"))
+                    )
                     try {
                         opened.createCaptureSession(
                             listOf(outputReader.surface),
                             object : CameraCaptureSession.StateCallback() {
                                 override fun onConfigured(configured: CameraCaptureSession) {
-                                    if (completed) {
+                                    if (completed.get()) {
                                         configured.close()
                                         return
                                     }
@@ -150,6 +166,16 @@ object RawDngCapture {
                                             ) {
                                                 captureResult = result
                                                 writeWhenReady()
+                                            }
+
+                                            override fun onCaptureFailed(
+                                                session: CameraCaptureSession,
+                                                request: CaptureRequest,
+                                                failure: CaptureFailure
+                                            ) {
+                                                finish(Result.failure(IllegalStateException(
+                                                    "Camera failed to capture RAW frame (reason ${failure.reason})"
+                                                )))
                                             }
                                         }, handler)
                                     } catch (error: Throwable) {

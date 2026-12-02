@@ -22,7 +22,7 @@ class CubeLutTest {
         val lut = CubeLut.parse(ByteArrayInputStream(cube.toByteArray()))
         assertEquals("Identity", lut.title)
         assertEquals(2, lut.size)
-        assertEquals(24, lut.atlasRgba().size)
+        assertEquals(32, lut.atlasRgba().size)
         assertEquals(0f, lut.rgb[0], 0f)
         assertEquals(1f, lut.rgb[3], 0f)
     }

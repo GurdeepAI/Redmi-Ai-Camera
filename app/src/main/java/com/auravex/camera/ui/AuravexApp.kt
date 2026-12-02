@@ -55,6 +55,8 @@ import com.auravex.camera.camera.CameraDeviceSummary
 import com.auravex.camera.camera.ManualCameraControls
 import com.auravex.camera.camera.capturePhoto
 import com.auravex.camera.camera.RawDngCapture
+import com.auravex.camera.camera.HdrCapture
+import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
 
@@ -97,6 +99,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var videoRecordingStarted by remember { mutableStateOf(false) }
     var videoFinalizing by remember { mutableStateOf(false) }
     var rawCaptureInProgress by remember { mutableStateOf(false) }
+    var hdrCaptureInProgress by remember { mutableStateOf(false) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
     DisposableEffect(cameraController) {
@@ -253,6 +256,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val exposureRange = activeCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
     val exposureCompRange = activeCamera?.exposureCompensationRange ?: (0..0)
     val exposureCompStep = activeCamera?.exposureCompensationStep ?: 0f
+    val hdrBracket = HdrBracketPolicy.create(exposureCompRange, exposureCompStep)
     val resetCameraControls = {
         viewModel.resetCameraSettings()
         viewModel.setManual(false)
@@ -521,9 +525,45 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }
                         Text(if (flashAvailable) flashLabel else "FLASH UNAVAILABLE", color = if (flashAvailable) Gold else Color.Gray)
                     }
+                    if (mode == "PHOTO" && hdrBracket != null) {
+                        TextButton(
+                            enabled = hasCameraPermission && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            onClick = {
+                                hdrCaptureInProgress = true
+                                viewModel.setManual(false)
+                                viewModel.setControlStatus("Capturing three HDR exposure brackets…")
+                                cameraController.unbind()
+                                HdrCapture.capture(context, selectedCameraId, hdrBracket.asList()) { result ->
+                                    val previewRestored = runCatching {
+                                        cameraController.bindToLifecycle(lifecycleOwner)
+                                    }.isSuccess || runCatching {
+                                        cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                                        cameraController.bindToLifecycle(lifecycleOwner)
+                                    }.isSuccess
+                                    hdrCaptureInProgress = false
+                                    result.onSuccess { uri ->
+                                        viewModel.setControlStatus(
+                                            if (previewRestored) "HDR exposure-fused JPEG saved to Pictures/AURAVEX"
+                                            else "HDR saved, but live preview could not restart"
+                                        )
+                                        lastPhotoUri = uri
+                                        lastPhotoIsRaw = false
+                                        photoMimeType = "image/jpeg"
+                                        showPhotoReview = true
+                                        Toast.makeText(context, "HDR photo saved", Toast.LENGTH_LONG).show()
+                                    }.onFailure { error ->
+                                        viewModel.setControlStatus("HDR capture failed: ${error.message ?: "camera error"}")
+                                        Toast.makeText(context, "HDR capture failed", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (hdrCaptureInProgress) "CAPTURING HDR…" else "HDR 3-FRAME", color = Gold)
+                        }
+                    }
                     if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
                         TextButton(
-                            enabled = hasCameraPermission && !rawCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && videoRecording == null,
                             onClick = {
                                 rawCaptureInProgress = true
                                 viewModel.setControlStatus("Preparing RAW capture…")
@@ -570,7 +610,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 ) {
                     TextButton(onClick = { showGallery = true }) { Text("GALLERY", color = Gold) }
                     FilledIconButton(
-                        enabled = hasCameraPermission && !videoFinalizing && !rawCaptureInProgress,
+                        enabled = hasCameraPermission && !videoFinalizing && !rawCaptureInProgress && !hdrCaptureInProgress,
                         onClick = {
                             if (!hasCameraPermission) {
                                 onRequestCameraPermission()

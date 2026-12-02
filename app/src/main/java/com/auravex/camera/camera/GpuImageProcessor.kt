@@ -77,6 +77,13 @@ object GpuImageProcessor {
         }
     """
 
+    /** Produces an in-memory graded preview; caller owns and must recycle the returned bitmap. */
+    fun renderPreview(context: Context, source: android.net.Uri, lut: CubeLut?): Bitmap {
+        val decoded = decodeBounded(context, source)
+        return try { render(decoded, GpuImageSettings().bounded(), lut) }
+        finally { if (!decoded.isRecycled) decoded.recycle() }
+    }
+
     /** Reads a JPEG, processes it on an EGL/GLES2 off-screen surface, and saves a new JPEG. */
     fun processAndSave(context: Context, source: android.net.Uri, settings: GpuImageSettings = GpuImageSettings(), lut: CubeLut? = null): android.net.Uri {
         val decoded = decodeBounded(context, source)

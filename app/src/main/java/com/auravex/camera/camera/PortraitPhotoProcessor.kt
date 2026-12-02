@@ -58,9 +58,16 @@ object PortraitPhotoProcessor {
                 require(maskWidth>0&&maskHeight>0&&maskValues.remaining()>=maskWidth*maskHeight){
                     "Portrait segmentation returned an invalid mask"
                 }
-                val tiny=Bitmap.createScaledBitmap(photo,(photo.width/12).coerceAtLeast(1),(photo.height/12).coerceAtLeast(1),true)
-                blurred=Bitmap.createScaledBitmap(tiny,photo.width,photo.height,true)
-                if(tiny!==blurred)tiny.recycle()
+                val smallWidth=(photo.width/8).coerceAtLeast(1)
+                val smallHeight=(photo.height/8).coerceAtLeast(1)
+                val tiny=Bitmap.createScaledBitmap(photo,smallWidth,smallHeight,true)
+                val tinyPixels=IntArray(smallWidth*smallHeight)
+                tiny.getPixels(tinyPixels,0,smallWidth,0,0,smallWidth,smallHeight)
+                val softened=PortraitBlurMath.blur(tinyPixels,smallWidth,smallHeight,radius=5,passes=3)
+                val softBitmap=Bitmap.createBitmap(softened,smallWidth,smallHeight,Bitmap.Config.ARGB_8888)
+                blurred=Bitmap.createScaledBitmap(softBitmap,photo.width,photo.height,true)
+                tiny.recycle()
+                softBitmap.recycle()
                 val fg=IntArray(photo.width*photo.height)
                 val bg=IntArray(fg.size)
                 photo.getPixels(fg,0,photo.width,0,0,photo.width,photo.height)

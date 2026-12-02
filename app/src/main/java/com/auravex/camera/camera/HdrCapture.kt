@@ -200,9 +200,10 @@ object HdrCapture {
                 ?: throw IllegalStateException("Camera output configuration is unavailable")
             val jpegSize = streamMap.getOutputSizes(ImageFormat.JPEG)
                 ?.filter { it.width > 0 && it.height > 0 }
-                ?.minByOrNull { size ->
-                    val pixels = size.width.toLong() * size.height
-                    if (pixels >= 8_000_000L) pixels else Long.MAX_VALUE / 2 + pixels
+                ?.let { sizes ->
+                    sizes.filter { it.width.toLong() * it.height <= 16_000_000L }
+                        .maxByOrNull { it.width.toLong() * it.height }
+                        ?: sizes.minByOrNull { it.width.toLong() * it.height }
                 } ?: throw IllegalStateException("Selected camera does not advertise JPEG output")
             reader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 2)
             reader!!.setOnImageAvailableListener({ source ->
@@ -213,7 +214,7 @@ object HdrCapture {
                 val image = runCatching { source.acquireNextImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 try {
                     val buffer = image.planes[0].buffer
-                    pendingBytes = ByteArray(buffer.remaining()).also(buffer::get)
+                    pendingBytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
                     val active = session
                     val device = camera
                     if (active != null && device != null) pairReady(active, device)

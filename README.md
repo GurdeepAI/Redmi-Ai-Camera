@@ -65,4 +65,6 @@ The current CI artifact is a **debug APK**, not a signed production release. Com
 
 ## Privacy
 
+The experimental RAW capture path now includes a bounded timeout, capture-failure reporting and cleanup of temporary Camera2 resources. This defensive path still requires validation on the target handset.
+
 The current build requests camera access for preview and capture. The unused microphone permission has been removed. The current camera path saves captures locally and does not include a cloud upload feature. Any future analytics, cloud processing or additional permission will require clear disclosure and policy review.

@@ -85,6 +85,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var photoMetadata by remember { mutableStateOf("Reading photo metadata…") }
     var showGallery by remember { mutableStateOf(false) }
     var galleryUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var galleryVideoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var galleryTab by remember { mutableStateOf("PHOTOS") }
     var galleryLoading by remember { mutableStateOf(false) }
     var videoRecording by remember { mutableStateOf<Recording?>(null) }
     var videoRecordingStarted by remember { mutableStateOf(false) }
@@ -98,21 +100,41 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     LaunchedEffect(showGallery) {
         if (showGallery) {
             galleryLoading = true
-            galleryUris = withContext(Dispatchers.IO) {
-                runCatching {
+            val media = withContext(Dispatchers.IO) {
+                val photos = runCatching {
                     val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    val projection = arrayOf(MediaStore.Images.Media._ID)
-                    val selection = "${MediaStore.Images.Media.RELATIVE_PATH} = ?"
-                    val args = arrayOf("Pictures/AURAVEX/")
                     val result = mutableListOf<Uri>()
-                    context.contentResolver.query(collection, projection, selection, args,
-                        "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
+                    context.contentResolver.query(
+                        collection,
+                        arrayOf(MediaStore.Images.Media._ID),
+                        "${MediaStore.Images.Media.RELATIVE_PATH} = ?",
+                        arrayOf("Pictures/AURAVEX/"),
+                        "${MediaStore.Images.Media.DATE_ADDED} DESC"
+                    )?.use { cursor ->
                         val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                         while (cursor.moveToNext()) result += ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
                     }
                     result
                 }.getOrDefault(emptyList())
+                val videos = runCatching {
+                    val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    val result = mutableListOf<Uri>()
+                    context.contentResolver.query(
+                        collection,
+                        arrayOf(MediaStore.Video.Media._ID),
+                        "${MediaStore.Video.Media.RELATIVE_PATH} = ?",
+                        arrayOf("Movies/AURAVEX/"),
+                        "${MediaStore.Video.Media.DATE_ADDED} DESC"
+                    )?.use { cursor ->
+                        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                        while (cursor.moveToNext()) result += ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                    }
+                    result
+                }.getOrDefault(emptyList())
+                photos to videos
             }
+            galleryUris = media.first
+            galleryVideoUris = media.second
             galleryLoading = false
         }
     }
@@ -544,18 +566,52 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("AURAVEX GALLERY", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("AURAVEX LIBRARY", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         TextButton(onClick = { showGallery = false }) { Text("CLOSE", color = Gold) }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = galleryTab == "PHOTOS",
+                            onClick = { galleryTab = "PHOTOS" },
+                            label = { Text("PHOTOS") }
+                        )
+                        FilterChip(
+                            selected = galleryTab == "VIDEOS",
+                            onClick = { galleryTab = "VIDEOS" },
+                            label = { Text("VIDEOS") }
+                        )
+                    }
+                    val displayedMedia = if (galleryTab == "PHOTOS") galleryUris else galleryVideoUris
                     when {
-                        galleryLoading -> Text("Loading saved photos…", color = Color.LightGray)
-                        galleryUris.isEmpty() -> Text("No photos found in Pictures/AURAVEX yet.", color = Color.LightGray)
-                        else -> LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(galleryUris) { photoUri ->
-                                GalleryThumbnail(photoUri) {
-                                    lastPhotoUri = photoUri
-                                    showGallery = false
-                                    showPhotoReview = true
+                        galleryLoading -> Text("Loading saved media…", color = Color.LightGray)
+                        displayedMedia.isEmpty() -> Text(
+                            if (galleryTab == "PHOTOS") "No photos found in Pictures/AURAVEX yet."
+                            else "No videos found in Movies/AURAVEX yet.",
+                            color = Color.LightGray
+                        )
+                        else -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(displayedMedia) { mediaUri ->
+                                GalleryThumbnail(mediaUri) {
+                                    if (galleryTab == "PHOTOS") {
+                                        lastPhotoUri = mediaUri
+                                        showGallery = false
+                                        showPhotoReview = true
+                                    } else {
+                                        val playIntent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(mediaUri, "video/*")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(playIntent, "Play AURAVEX video"))
+                                        }.onFailure {
+                                            Toast.makeText(context, "No compatible video player is installed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -644,7 +700,7 @@ private fun GalleryThumbnail(uri: Uri, onClick: () -> Unit) {
     AndroidView(
         factory = { viewContext -> ImageView(viewContext).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Saved AURAVEX photo"
+            contentDescription = "Saved AURAVEX media"
             setOnClickListener { onClick() }
         } },
         update = { imageView -> imageView.setImageBitmap(thumbnail); imageView.setOnClickListener { onClick() } },

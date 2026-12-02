@@ -14,7 +14,7 @@
 - Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
 - Runtime diagnostics showing detected camera capabilities, physical sensor counts and reported focal lengths.
 - One-touch reset of manual focus, exposure, white balance, exposure compensation, zoom and flash to automatic defaults.
-- Local photo gallery for captures saved in Pictures/AURAVEX, with thumbnail selection and review.
+- Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
 - Photo review with EXIF metadata inspection and secure Android Sharesheet sharing.
 - Centralised defensive bounds for ISO, shutter time, white balance, zoom and focus values, with JVM unit tests.
 - GitHub Actions runs unit tests before assembling the debug APK.
@@ -28,7 +28,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 - Validate gallery thumbnail performance and EXIF field availability across target devices.
 - RAW/DNG, HDR, night multi-frame capture and portrait segmentation.
 - Integrated GPU image processing and LUT pipeline.
-- Video capture, stabilisation and audio controls.
+- Video capture stabilisation and configurable audio (current capture is intentionally silent; microphone access is not requested).
 - Gallery, metadata viewer and non-destructive editing.
 - On-device AI scene understanding, denoising and enhancement.
 - Production signing, automated tests, performance and thermal optimisation.

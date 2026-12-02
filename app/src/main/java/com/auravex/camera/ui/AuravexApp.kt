@@ -1,5 +1,7 @@
 package com.auravex.camera.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -9,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.net.Uri
@@ -19,6 +22,7 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import android.widget.ImageView
 import android.graphics.Bitmap
 import android.util.Size
@@ -59,6 +63,7 @@ import com.auravex.camera.camera.HdrCapture
 import com.auravex.camera.camera.NightCapture
 import com.auravex.camera.camera.PortraitPhotoProcessor
 import com.auravex.camera.camera.GpuImageProcessor
+import com.auravex.camera.camera.CubeLut
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -70,6 +75,7 @@ private val Panel = Color(0xFF151C22)
 @Composable
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraController = remember {
         LifecycleCameraController(context).apply {
@@ -106,7 +112,23 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var nightCaptureInProgress by remember { mutableStateOf(false) }
     var portraitCaptureInProgress by remember { mutableStateOf(false) }
     var gpuProcessingUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedFilter by remember { mutableStateOf("Film") }
+    var customLut by remember { mutableStateOf<CubeLut?>(null) }
+    var gradedPreview by remember { mutableStateOf<Bitmap?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
+    val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { CubeLut.parse(it, uri.lastPathSegment ?: "Imported LUT") }
+                        ?: error("Unable to open selected LUT")
+                }
+                customLut = imported
+                selectedFilter = "Custom"
+                Toast.makeText(context, "Imported ${imported.title}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     DisposableEffect(cameraController) {
         onDispose { latestVideoRecording?.stop() }
@@ -219,12 +241,27 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, selectedFilter, customLut) {
+        val source = lastPhotoUri
+        if (showPhotoReview && source != null && !lastPhotoIsRaw && selectedFilter != "Original") {
+            val lut = if (selectedFilter == "Custom") customLut else CubeLut.preset(selectedFilter)
+            val preview = withContext(Dispatchers.IO) {
+                runCatching { GpuImageProcessor.renderPreview(context, source, lut) }.getOrNull()
+            }
+            gradedPreview?.takeIf { it !== preview }?.recycle()
+            gradedPreview = preview
+        } else {
+            gradedPreview?.recycle()
+            gradedPreview = null
+        }
+    }
+
     LaunchedEffect(gpuProcessingUri) {
         val sourceUri = gpuProcessingUri
         if (sourceUri != null) {
             viewModel.setControlStatus("Rendering GPU image enhancement…")
             val result = withContext(Dispatchers.IO) {
-                runCatching { GpuImageProcessor.processAndSave(context, sourceUri) }
+                runCatching { GpuImageProcessor.processAndSave(context, sourceUri, lut = if (selectedFilter == "Custom") customLut else if (selectedFilter == "Original") null else CubeLut.preset(selectedFilter)) }
             }
             gpuProcessingUri = null
             result.onSuccess { outputUri ->
@@ -841,7 +878,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (lastPhotoIsRaw) "RAW / DNG REVIEW" else "PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
-                    lastPhotoUri?.let { uri -> PhotoReviewImage(uri, lastPhotoIsRaw) }
+                    lastPhotoUri?.let { uri -> PhotoReviewImage(uri, lastPhotoIsRaw, gradedPreview) }
                     Text(
                         if (lastPhotoIsRaw) "Original RAW sensor data saved as DNG in Pictures/AURAVEX"
                         else "Original JPEG saved in Pictures/AURAVEX",
@@ -853,6 +890,18 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Text("LIVE GRADE PREVIEW", color = Gold, style = MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Original", "Warm", "Cool", "Film", "Mono", "Vivid").forEach { preset ->
+                            FilterChip(selected = selectedFilter == preset, onClick = { selectedFilter = preset }, label = { Text(preset) })
+                        }
+                        FilterChip(selected = selectedFilter == "Custom", onClick = { if (customLut != null) selectedFilter = "Custom" }, enabled = customLut != null, label = { Text("Custom") })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { lutPicker.launch(arrayOf("application/octet-stream", "text/plain", "application/x-cube", "*/*")) }) {
+                            Text("IMPORT .CUBE LUT", color = Gold)
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(
                             onClick = {
@@ -892,7 +941,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
 }
 
 @Composable
-private fun PhotoReviewImage(uri: Uri, isRaw: Boolean) {
+private fun PhotoReviewImage(uri: Uri, isRaw: Boolean, gradedPreview: Bitmap? = null) {
     val context = LocalContext.current
     var rawThumbnail by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var thumbnailAttempted by remember(uri) { mutableStateOf(false) }
@@ -909,9 +958,9 @@ private fun PhotoReviewImage(uri: Uri, isRaw: Boolean) {
             factory = { viewContext -> ImageView(viewContext).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
-                contentDescription = "AURAVEX JPEG photo"
+                contentDescription = "AURAVEX JPEG photo with LUT preview"
             } },
-            update = { it.setImageURI(uri) },
+            update = { view -> if (gradedPreview != null) view.setImageBitmap(gradedPreview) else view.setImageURI(uri) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 520.dp)
         )
     } else if (rawThumbnail != null) {

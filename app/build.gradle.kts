@@ -42,6 +42,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     val cameraX = "1.6.2"
     implementation("androidx.camera:camera-camera2:$cameraX")
+    implementation("androidx.camera:camera-video:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("androidx.activity:activity-compose:1.10.1")

@@ -145,31 +145,67 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
-    LaunchedEffect(showPhotoReview, lastPhotoUri) {
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw) {
         val uri = lastPhotoUri
         if (showPhotoReview && uri != null) {
             photoMetadata = withContext(Dispatchers.IO) {
-                runCatching {
-                    val exif = context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
-                        ?: return@runCatching "Metadata unavailable"
-                    val fields = listOf(
-                        "Date" to exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
-                        "Camera" to listOfNotNull(
-                            exif.getAttribute(ExifInterface.TAG_MAKE)?.takeIf { it.isNotBlank() },
-                            exif.getAttribute(ExifInterface.TAG_MODEL)?.takeIf { it.isNotBlank() }
-                        ).joinToString(" ").ifBlank { null },
-                        "ISO" to exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS),
-                        "Exposure" to exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)?.let { "${it}s" },
-                        "Focal length" to exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.let { "${it}mm" },
-                        "Dimensions" to run {
-                            val width = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
-                            val height = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
-                            if (width > 0 && height > 0) "${width} × ${height}" else null
+                val mediaFields = runCatching {
+                    val projection = arrayOf(
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.DATE_ADDED,
+                        MediaStore.MediaColumns.MIME_TYPE,
+                        MediaStore.MediaColumns.WIDTH,
+                        MediaStore.MediaColumns.HEIGHT
+                    )
+                    context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                        if (!cursor.moveToFirst()) emptyList()
+                        else {
+                            fun value(column: String): String? {
+                                val index = cursor.getColumnIndex(column)
+                                if (index < 0 || cursor.isNull(index)) return null
+                                return cursor.getString(index)?.takeIf { it.isNotBlank() }
+                            }
+                            val dimensions = listOfNotNull(value(MediaStore.MediaColumns.WIDTH), value(MediaStore.MediaColumns.HEIGHT))
+                                .takeIf { it.size == 2 }?.joinToString(" × ")
+                            listOf(
+                                "File" to value(MediaStore.MediaColumns.DISPLAY_NAME),
+                                "Size" to value(MediaStore.MediaColumns.SIZE)?.toLongOrNull()?.let { bytes ->
+                                    if (bytes >= 1_048_576) String.format(Locale.US, "%.2f MB", bytes / 1_048_576.0)
+                                    else String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+                                },
+                                "Dimensions" to dimensions,
+                                "Format" to value(MediaStore.MediaColumns.MIME_TYPE),
+                                "Added" to value(MediaStore.MediaColumns.DATE_ADDED)?.toLongOrNull()?.let {
+                                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(it * 1000L))
+                                }
+                            ).filter { !it.second.isNullOrBlank() }
                         }
-                    ).filter { !it.second.isNullOrBlank() }
-                    if (fields.isEmpty()) "No EXIF metadata embedded in this photo"
-                    else fields.joinToString("   •   ") { "${it.first}: ${it.second}" }
-                }.getOrElse { "Could not read photo metadata" }
+                    } ?: emptyList()
+                }.getOrDefault(emptyList())
+                val exifFields = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val exif = ExifInterface(stream)
+                        listOf(
+                            "Captured" to exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                            "Camera" to listOfNotNull(
+                                exif.getAttribute(ExifInterface.TAG_MAKE)?.takeIf { it.isNotBlank() },
+                                exif.getAttribute(ExifInterface.TAG_MODEL)?.takeIf { it.isNotBlank() }
+                            ).joinToString(" ").ifBlank { null },
+                            "ISO" to exif.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS),
+                            "Exposure" to exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)?.let { "${it}s" },
+                            "Focal length" to exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.let { "${it}mm" }
+                        ).filter { !it.second.isNullOrBlank() }
+                    }.orEmpty()
+                }.getOrDefault(emptyList())
+                val allFields = exifFields + mediaFields.filterNot { field ->
+                    exifFields.any { it.first == field.first }
+                }
+                when {
+                    allFields.isNotEmpty() -> allFields.joinToString("   •   ") { "${it.first}: ${it.second}" }
+                    lastPhotoIsRaw -> "RAW/DNG file saved. Embedded metadata is not exposed by this Android version."
+                    else -> "No photo metadata is available."
+                }
             }
         }
     }

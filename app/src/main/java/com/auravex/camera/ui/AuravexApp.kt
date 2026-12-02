@@ -119,13 +119,19 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             coroutineScope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { CubeLut.parse(it, uri.lastPathSegment ?: "Imported LUT") }
-                        ?: error("Unable to open selected LUT")
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { CubeLut.parse(it, uri.lastPathSegment ?: "Imported LUT") }
+                            ?: error("Unable to open selected LUT")
+                    }
                 }
-                customLut = imported
-                selectedFilter = "Custom"
-                Toast.makeText(context, "Imported ${imported.title}", Toast.LENGTH_SHORT).show()
+                result.onSuccess { imported ->
+                    customLut = imported
+                    selectedFilter = "Custom"
+                    Toast.makeText(context, "Imported ${imported.title}", Toast.LENGTH_SHORT).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, "LUT import failed: ${error.message ?: "invalid .cube file"}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -265,6 +271,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             }
             gpuProcessingUri = null
             result.onSuccess { outputUri ->
+                selectedFilter = "Original"
+                gradedPreview?.recycle()
+                gradedPreview = null
                 lastPhotoUri = outputUri
                 lastPhotoIsRaw = false
                 photoMimeType = "image/jpeg"

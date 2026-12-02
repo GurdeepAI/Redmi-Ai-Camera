@@ -56,6 +56,7 @@ import com.auravex.camera.camera.ManualCameraControls
 import com.auravex.camera.camera.capturePhoto
 import com.auravex.camera.camera.RawDngCapture
 import com.auravex.camera.camera.HdrCapture
+import com.auravex.camera.camera.NightCapture
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -100,6 +101,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var videoFinalizing by remember { mutableStateOf(false) }
     var rawCaptureInProgress by remember { mutableStateOf(false) }
     var hdrCaptureInProgress by remember { mutableStateOf(false) }
+    var nightCaptureInProgress by remember { mutableStateOf(false) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
     DisposableEffect(cameraController) {
@@ -525,6 +527,33 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }
                         Text(if (flashAvailable) flashLabel else "FLASH UNAVAILABLE", color = if (flashAvailable) Gold else Color.Gray)
                     }
+                    if (mode == "PHOTO" && activeCamera?.manualSensor == true) {
+                        TextButton(
+                            enabled = hasCameraPermission && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            onClick = {
+                                nightCaptureInProgress = true
+                                viewModel.setManual(false)
+                                viewModel.setControlStatus("Capturing four low-light frames…")
+                                cameraController.unbind()
+                                NightCapture.capture(context, selectedCameraId) { result ->
+                                    val previewRestored = runCatching { cameraController.bindToLifecycle(lifecycleOwner) }.isSuccess ||
+                                        runCatching { cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA; cameraController.bindToLifecycle(lifecycleOwner) }.isSuccess
+                                    nightCaptureInProgress = false
+                                    result.onSuccess { uri ->
+                                        viewModel.setControlStatus(if (previewRestored) "Night JPEG saved to Pictures/AURAVEX" else "Night photo saved; preview restart failed")
+                                        lastPhotoUri = uri
+                                        lastPhotoIsRaw = false
+                                        photoMimeType = "image/jpeg"
+                                        showPhotoReview = true
+                                        Toast.makeText(context, "Night photo saved", Toast.LENGTH_LONG).show()
+                                    }.onFailure { error ->
+                                        viewModel.setControlStatus("Night capture failed: " + (error.message ?: "camera error"))
+                                        Toast.makeText(context, "Night capture failed", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        ) { Text(if (nightCaptureInProgress) "CAPTURING NIGHT…" else "NIGHT 4-FRAME", color = Gold) }
+                    }
                     if (mode == "PHOTO" && hdrBracket != null) {
                         TextButton(
                             enabled = hasCameraPermission && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
@@ -563,7 +592,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
                         TextButton(
-                            enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
                             onClick = {
                                 rawCaptureInProgress = true
                                 viewModel.setControlStatus("Preparing RAW capture…")

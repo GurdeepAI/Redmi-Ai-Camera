@@ -521,7 +521,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 if (selectableLenses.size > 1 || selectableLenses.any { it.physicalIds.isNotEmpty() }) {
                     Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("DIRECT CAMERA / LENS SELECTION", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("AVAILABLE CAMERA MODULES", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 selectableLenses.forEach { lens ->
                                     FilterChip(

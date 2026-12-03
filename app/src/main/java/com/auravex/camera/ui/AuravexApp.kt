@@ -88,13 +88,14 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
     var physicalPreviewPaused by remember { mutableStateOf(false) }
     val physicalPreviewActive = selectedPhysicalCameraId != null && mode == "PHOTO" && !physicalPreviewPaused
+    val cameraXShouldBind = selectedPhysicalCameraId == null || mode != "PHOTO"
     val cameraController = remember {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         }
     }
-    DisposableEffect(hasCameraPermission, lifecycleOwner, physicalPreviewActive) {
-        if (hasCameraPermission && !physicalPreviewActive) cameraController.bindToLifecycle(lifecycleOwner)
+    DisposableEffect(hasCameraPermission, lifecycleOwner, cameraXShouldBind) {
+        if (hasCameraPermission && cameraXShouldBind) cameraController.bindToLifecycle(lifecycleOwner)
         else cameraController.unbind()
         onDispose { cameraController.unbind() }
     }
@@ -418,7 +419,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         settings.whiteBalanceKelvin, settings.manualFocusEnabled, settings.focusDistanceDiopters,
         manualSensorSupported, manualWbSupported, manualFocusSupported
     ) {
-        if (!hasCameraPermission || physicalPreviewActive) return@LaunchedEffect
+        if (!hasCameraPermission || (selectedPhysicalCameraId != null && mode == "PHOTO")) return@LaunchedEffect
 
         // CameraX binds asynchronously. Wait for its CameraControl before submitting
         // the first request; otherwise an early slider update can be silently dropped.

@@ -309,6 +309,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 gradedPreview?.recycle()
                 gradedPreview = null
                 selectedFilter = "Original"
+                editSettings = GpuImageSettings(0f, 1f, 1f, 0f, 0f)
+                cropSelection = "Original"
                 lastPhotoUri = outputUri
                 lastPhotoIsRaw = false
                 photoMimeType = "image/jpeg"
@@ -333,6 +335,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             gpuProcessingUri = null
             result.onSuccess { outputUri ->
                 selectedFilter = "Original"
+                editSettings = GpuImageSettings(0f, 1f, 1f, 0f, 0f)
+                cropSelection = "Original"
                 gradedPreview?.recycle()
                 gradedPreview = null
                 lastPhotoUri = outputUri
@@ -1029,9 +1033,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     Text("FILTER PRESETS", color = Gold, style = MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Warm", "Cool", "Film", "Mono", "Vivid").forEach { preset ->
-                            FilterChip(selected = selectedFilter == preset, onClick = { selectedFilter = preset }, label = { Text(preset) })
+                            FilterChip(selected = selectedFilter == preset, onClick = { aiAnalysisForUri = null; selectedFilter = preset }, label = { Text(preset) })
                         }
-                        FilterChip(selected = selectedFilter == "Custom", onClick = { if (customLut != null) selectedFilter = "Custom" }, enabled = customLut != null, label = { Text("Custom") })
+                        FilterChip(selected = selectedFilter == "Custom", onClick = { if (customLut != null) { aiAnalysisForUri = null; selectedFilter = "Custom" } }, enabled = customLut != null, label = { Text("Custom") })
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { lutPicker.launch(arrayOf("application/octet-stream", "text/plain", "application/x-cube", "*/*")) }) {

@@ -84,24 +84,27 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var mode by remember { mutableStateOf("PHOTO") }
+    var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
+    var physicalPreviewPaused by remember { mutableStateOf(false) }
+    val physicalPreviewActive = selectedPhysicalCameraId != null && mode == "PHOTO" && !physicalPreviewPaused
     val cameraController = remember {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         }
     }
-    DisposableEffect(hasCameraPermission, lifecycleOwner) {
-        if (hasCameraPermission) cameraController.bindToLifecycle(lifecycleOwner)
+    DisposableEffect(hasCameraPermission, lifecycleOwner, physicalPreviewActive) {
+        if (hasCameraPermission && !physicalPreviewActive) cameraController.bindToLifecycle(lifecycleOwner)
+        else cameraController.unbind()
         onDispose { cameraController.unbind() }
     }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
-    var mode by remember { mutableStateOf("PHOTO") }
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
     var selectedCameraId by remember { mutableStateOf("") }
-    var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastPhotoIsRaw by remember { mutableStateOf(false) }
     var photoMimeType by remember { mutableStateOf("image/jpeg") }
@@ -415,7 +418,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         settings.whiteBalanceKelvin, settings.manualFocusEnabled, settings.focusDistanceDiopters,
         manualSensorSupported, manualWbSupported, manualFocusSupported
     ) {
-        if (!hasCameraPermission) return@LaunchedEffect
+        if (!hasCameraPermission || physicalPreviewActive) return@LaunchedEffect
 
         // CameraX binds asynchronously. Wait for its CameraControl before submitting
         // the first request; otherwise an early slider update can be silently dropped.
@@ -486,8 +489,25 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 contentAlignment = Alignment.Center
             ) {
                 if (hasCameraPermission) {
-                    CameraPreview(cameraController, Modifier.fillMaxSize()) { focused ->
-                        Toast.makeText(context, if (focused) "Focus locked" else "Focus request sent", Toast.LENGTH_SHORT).show()
+                    if (selectedPhysicalCameraId != null && mode == "PHOTO") {
+                        if (physicalPreviewPaused) {
+                            Text("CAPTURING FROM SELECTED SENSOR…", color = Gold)
+                        } else {
+                            PhysicalCameraPreview(
+                                logicalCameraId = selectedCameraId,
+                                physicalCameraId = selectedPhysicalCameraId!!,
+                                modifier = Modifier.fillMaxSize(),
+                                onError = { message ->
+                                    selectedPhysicalCameraId = null
+                                    viewModel.setControlStatus("$message — returned to standard camera preview")
+                                    Toast.makeText(context, "Physical preview unavailable; using standard camera", Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }
+                    } else {
+                        CameraPreview(cameraController, Modifier.fillMaxSize()) { focused ->
+                            Toast.makeText(context, if (focused) "Focus locked" else "Focus request sent", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } else {
                     Column(
@@ -552,7 +572,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 }
                                 Text(
                                     if (selectedPhysicalCameraId == null) "Automatic uses the normal CameraX path. Choose a sensor to capture a still JPEG through Camera2 physical output routing. The live preview remains the logical camera preview."
-                                    else "Direct physical sensor selected. PHOTO shutter will request JPEG output from " + selectedPhysicalCameraId + "; portrait, RAW, HDR, night and video remain on their existing logical-camera paths.",
+                                    else "Selected sensor preview and PHOTO JPEG use Camera2 physical-output routing. RAW, HDR, Night, Portrait and Video continue to use the standard logical-camera path.",
                                     color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -710,7 +730,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && activeCamera?.manualSensor == true) {
                         TextButton(
-                            enabled = hasCameraPermission && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
                             onClick = {
                                 nightCaptureInProgress = true
                                 viewModel.setManual(false)
@@ -737,7 +757,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && hdrBracket != null) {
                         TextButton(
-                            enabled = hasCameraPermission && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
                             onClick = {
                                 hdrCaptureInProgress = true
                                 viewModel.setManual(false)
@@ -773,7 +793,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
                         TextButton(
-                            enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
                             onClick = {
                                 rawCaptureInProgress = true
                                 viewModel.setControlStatus("Preparing RAW capture…")
@@ -902,28 +922,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                 val physicalId = selectedPhysicalCameraId!!
                                 coroutineScope.launch {
                                     viewModel.setControlStatus("Opening Camera2 for direct physical sensor capture…")
+                                    physicalPreviewPaused = true
                                     cameraController.unbind()
+                                    delay(200L)
                                     val captureResult = runCatching {
                                         PhysicalCameraCapture.capture(context, selectedCameraId, physicalId)
                                     }
-                                    val previewRestored = runCatching {
-                                        cameraController.bindToLifecycle(lifecycleOwner)
-                                        true
-                                    }.getOrDefault(false)
+                                    physicalPreviewPaused = false
                                     captureResult.onSuccess { uri ->
                                         lastPhotoUri = uri
                                         lastPhotoIsRaw = false
                                         photoMimeType = "image/jpeg"
                                         showPhotoReview = true
-                                        viewModel.setControlStatus(
-                                            if (previewRestored) "Physical sensor JPEG saved; logical preview restored"
-                                            else "Physical sensor JPEG saved; reopen camera to restore preview"
-                                        )
+                                        viewModel.setControlStatus("Physical sensor JPEG saved; selected-sensor preview restarting")
                                     }.onFailure { error ->
-                                        viewModel.setControlStatus(
-                                            if (previewRestored) "Physical sensor capture unavailable: " + (error.message ?: "camera configuration rejected")
-                                            else "Physical capture failed and preview could not restart"
-                                        )
+                                        viewModel.setControlStatus("Physical sensor capture unavailable: " + (error.message ?: "camera configuration rejected"))
                                         Toast.makeText(context, "Physical sensor capture failed", Toast.LENGTH_LONG).show()
                                     }
                                 }

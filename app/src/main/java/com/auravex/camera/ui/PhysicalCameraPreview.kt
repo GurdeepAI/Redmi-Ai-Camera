@@ -130,7 +130,7 @@ fun PhysicalCameraPreview(
                                             }.build()
                                             configured.setRepeatingRequest(request, null, handler)
                                         } catch (error: Throwable) {
-                                            reportError("Physical preview request failed: " + (error.message ?: "camera error") + "")
+                                            reportError("Physical preview request failed: " + (error.message ?: "camera error"))
                                             closeCameraResources()
                                         }
                                     }
@@ -144,7 +144,7 @@ fun PhysicalCameraPreview(
                             )
                             opened.createCaptureSession(configuration)
                         } catch (error: Throwable) {
-                            reportError("Could not configure physical preview: " + (error.message ?: "camera error") + "")
+                            reportError("Could not configure physical preview: " + (error.message ?: "camera error"))
                             closeCameraResources()
                         }
                     }

@@ -63,10 +63,12 @@ import com.auravex.camera.camera.HdrCapture
 import com.auravex.camera.camera.NightCapture
 import com.auravex.camera.camera.PortraitPhotoProcessor
 import com.auravex.camera.camera.GpuImageProcessor
+import com.auravex.camera.camera.GpuImageSettings
 import com.auravex.camera.camera.CubeLut
 import com.auravex.camera.camera.AiPhotoAnalyzer
 import com.auravex.camera.camera.AiPhotoAnalysis
 import com.auravex.camera.camera.SceneEnhancementPolicy
+import com.auravex.camera.camera.PhotoCropMath
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -116,6 +118,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var portraitCaptureInProgress by remember { mutableStateOf(false) }
     var gpuProcessingUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFilter by remember { mutableStateOf("Film") }
+    var editSettings by remember { mutableStateOf(GpuImageSettings(exposure = 0f, contrast = 1f, saturation = 1f, sharpening = 0f, denoise = 0f)) }
+    var cropSelection by remember { mutableStateOf("Original") }
     var customLut by remember { mutableStateOf<CubeLut?>(null) }
     var gradedPreview by remember { mutableStateOf<Bitmap?>(null) }
     var aiPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -255,12 +259,12 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
-    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, selectedFilter, customLut, aiAnalysisForUri) {
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, selectedFilter, customLut, aiAnalysisForUri, editSettings, cropSelection) {
         val source = lastPhotoUri
-        if (showPhotoReview && source != null && !lastPhotoIsRaw && selectedFilter != "Original" && aiAnalysisForUri != source) {
+        if (showPhotoReview && source != null && !lastPhotoIsRaw && (selectedFilter != "Original" || editSettings != GpuImageSettings(0f, 1f, 1f, 0f, 0f) || cropSelection != "Original") && aiAnalysisForUri != source) {
             val lut = if (selectedFilter == "Custom") customLut else CubeLut.preset(selectedFilter)
             val preview = withContext(Dispatchers.IO) {
-                runCatching { GpuImageProcessor.renderPreview(context, source, lut) }.getOrNull()
+                runCatching { GpuImageProcessor.renderPreview(context, source, lut, editSettings, PhotoCropMath.aspectFor(cropSelection)) }.getOrNull()
             }
             gradedPreview?.takeIf { it !== preview }?.recycle()
             gradedPreview = preview
@@ -270,12 +274,12 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
-    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, aiAnalysis, aiAnalysisForUri) {
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, aiAnalysis, aiAnalysisForUri, cropSelection) {
         val source = lastPhotoUri
         val analysis = aiAnalysis
         if (showPhotoReview && source != null && !lastPhotoIsRaw && analysis != null && aiAnalysisForUri == source) {
             val preview = withContext(Dispatchers.IO) {
-                runCatching { GpuImageProcessor.renderPreview(context, source, null, SceneEnhancementPolicy.settings(analysis.scene)) }.getOrNull()
+                runCatching { GpuImageProcessor.renderPreview(context, source, null, SceneEnhancementPolicy.settings(analysis.scene), PhotoCropMath.aspectFor(cropSelection)) }.getOrNull()
             }
             aiPreviewBitmap?.takeIf { it !== preview }?.recycle()
             aiPreviewBitmap = preview
@@ -293,7 +297,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     GpuImageProcessor.processAndSave(context, sourceUri,
-                        settings = SceneEnhancementPolicy.settings(analysis.scene), lut = null)
+                        settings = SceneEnhancementPolicy.settings(analysis.scene), lut = null, cropAspect = PhotoCropMath.aspectFor(cropSelection))
                 }
             }
             aiProcessingUri = null
@@ -324,7 +328,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         if (sourceUri != null) {
             viewModel.setControlStatus("Rendering GPU image enhancement…")
             val result = withContext(Dispatchers.IO) {
-                runCatching { GpuImageProcessor.processAndSave(context, sourceUri, lut = if (selectedFilter == "Custom") customLut else if (selectedFilter == "Original") null else CubeLut.preset(selectedFilter)) }
+                runCatching { GpuImageProcessor.processAndSave(context, sourceUri, settings = editSettings, lut = if (selectedFilter == "Custom") customLut else if (selectedFilter == "Original") null else CubeLut.preset(selectedFilter), cropAspect = PhotoCropMath.aspectFor(cropSelection)) }
             }
             gpuProcessingUri = null
             result.onSuccess { outputUri ->
@@ -940,7 +944,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    Modifier.padding(14.dp),
+                    Modifier.padding(14.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (lastPhotoIsRaw) "RAW / DNG REVIEW" else "PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
@@ -991,7 +995,38 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             Text("AI PREVIEW • SCENE-ADAPTIVE DENOISE / DETAIL", color = Gold, style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    Text("LIVE GRADE PREVIEW", color = Gold, style = MaterialTheme.typography.labelSmall)
+                    Text("NON-DESTRUCTIVE EDITOR", color = Gold, style = MaterialTheme.typography.labelSmall)
+                    Text("CROP", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Original", "1:1", "4:5", "16:9").forEach { ratio ->
+                            FilterChip(selected = cropSelection == ratio, onClick = { cropSelection = ratio }, label = { Text(ratio) })
+                        }
+                    }
+                    SliderRow("Exposure", editSettings.exposure, -1f, 1f, valueLabel = { String.format(Locale.US, "%.2f EV", it) }) {
+                        editSettings = editSettings.copy(exposure = it)
+                    }
+                    SliderRow("Contrast", editSettings.contrast, 0.5f, 1.5f, valueLabel = { String.format(Locale.US, "%.2f", it) }) {
+                        editSettings = editSettings.copy(contrast = it)
+                    }
+                    SliderRow("Saturation", editSettings.saturation, 0f, 1.8f, valueLabel = { String.format(Locale.US, "%.2f", it) }) {
+                        editSettings = editSettings.copy(saturation = it)
+                    }
+                    SliderRow("Sharpening", editSettings.sharpening, 0f, 0.8f, valueLabel = { String.format(Locale.US, "%.2f", it) }) {
+                        editSettings = editSettings.copy(sharpening = it)
+                    }
+                    SliderRow("Denoise", editSettings.denoise, 0f, 1f, valueLabel = { String.format(Locale.US, "%.2f", it) }) {
+                        editSettings = editSettings.copy(denoise = it)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            editSettings = GpuImageSettings(0f, 1f, 1f, 0f, 0f)
+                            cropSelection = "Original"
+                            selectedFilter = "Original"
+                            aiAnalysis = null
+                            aiAnalysisForUri = null
+                        }) { Text("RESET EDITS", color = Gold) }
+                    }
+                    Text("FILTER PRESETS", color = Gold, style = MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Warm", "Cool", "Film", "Mono", "Vivid").forEach { preset ->
                             FilterChip(selected = selectedFilter == preset, onClick = { selectedFilter = preset }, label = { Text(preset) })
@@ -1030,7 +1065,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         TextButton(
                             enabled = !lastPhotoIsRaw && gpuProcessingUri == null,
                             onClick = { gpuProcessingUri = lastPhotoUri }
-                        ) { Text(if (gpuProcessingUri != null) "PROCESSING…" else "GPU ENHANCE", color = Gold) }
+                        ) { Text(if (gpuProcessingUri != null) "SAVING…" else "SAVE EDIT", color = Gold) }
                         TextButton(onClick = { showPhotoReview = false }) {
                             Text("CLOSE", color = Gold)
                         }

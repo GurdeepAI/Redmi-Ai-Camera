@@ -901,18 +901,31 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             } else if (selectedPhysicalCameraId != null && mode == "PHOTO") {
                                 val physicalId = selectedPhysicalCameraId!!
                                 coroutineScope.launch {
-                                    viewModel.setControlStatus("Capturing directly from physical sensor " + physicalId + "…")
-                                    runCatching { PhysicalCameraCapture.capture(context, selectedCameraId, physicalId) }
-                                        .onSuccess { uri ->
-                                            lastPhotoUri = uri
-                                            lastPhotoIsRaw = false
-                                            photoMimeType = "image/jpeg"
-                                            showPhotoReview = true
-                                            viewModel.setControlStatus("Physical sensor JPEG saved to Pictures/AURAVEX")
-                                        }.onFailure { error ->
-                                            viewModel.setControlStatus("Physical sensor capture unavailable: " + (error.message ?: "camera configuration rejected"))
-                                            Toast.makeText(context, "Physical sensor capture failed", Toast.LENGTH_LONG).show()
-                                        }
+                                    viewModel.setControlStatus("Opening Camera2 for direct physical sensor capture…")
+                                    cameraController.unbind()
+                                    val captureResult = runCatching {
+                                        PhysicalCameraCapture.capture(context, selectedCameraId, physicalId)
+                                    }
+                                    val previewRestored = runCatching {
+                                        cameraController.bindToLifecycle(lifecycleOwner)
+                                        true
+                                    }.getOrDefault(false)
+                                    captureResult.onSuccess { uri ->
+                                        lastPhotoUri = uri
+                                        lastPhotoIsRaw = false
+                                        photoMimeType = "image/jpeg"
+                                        showPhotoReview = true
+                                        viewModel.setControlStatus(
+                                            if (previewRestored) "Physical sensor JPEG saved; logical preview restored"
+                                            else "Physical sensor JPEG saved; reopen camera to restore preview"
+                                        )
+                                    }.onFailure { error ->
+                                        viewModel.setControlStatus(
+                                            if (previewRestored) "Physical sensor capture unavailable: " + (error.message ?: "camera configuration rejected")
+                                            else "Physical capture failed and preview could not restart"
+                                        )
+                                        Toast.makeText(context, "Physical sensor capture failed", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             } else {
                                 capturePhoto(context, cameraController) { uri ->

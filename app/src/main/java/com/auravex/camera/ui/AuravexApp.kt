@@ -518,7 +518,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                 }
 
-                if (selectableLenses.size > 1) {
+                if (selectableLenses.size > 1 || selectableLenses.any { it.physicalIds.isNotEmpty() }) {
                     Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("DIRECT CAMERA / LENS SELECTION", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -541,7 +541,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             val physicalIds = selectableLenses.firstOrNull { it.cameraId == selectedCameraId }?.physicalIds.orEmpty()
                             if (physicalIds.isNotEmpty()) {
                                 Text(
-                                    "Logical multi-camera exposes ${physicalIds.size} physical sensor IDs. This CameraX controller can select independently enumerated camera devices; it cannot force a hidden physical ID within one logical camera.",
+                                    "This logical camera reports ${physicalIds.size} physical sensor IDs. CameraX can switch independently enumerated camera devices above, but cannot force one hidden physical ID inside this logical camera. The phone's camera service chooses the physical sensor.",
                                     color = Color(0xFFFFCC80),
                                     style = MaterialTheme.typography.bodySmall
                                 )

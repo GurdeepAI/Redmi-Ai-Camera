@@ -44,6 +44,22 @@ object PhysicalCameraCapture {
             "Selected sensor is not a physical member of this logical camera"
         }
         val physical = manager.getCameraCharacteristics(physicalCameraId)
+        val displayRotation = (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager)
+            .defaultDisplay.rotation
+        val deviceDegrees = when (displayRotation) {
+            android.view.Surface.ROTATION_90 -> 90
+            android.view.Surface.ROTATION_180 -> 180
+            android.view.Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+        val sensorOrientation = physical.get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        val isFront = logical.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+            android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
+        val jpegOrientation = if (isFront) {
+            (sensorOrientation - deviceDegrees + 360) % 360
+        } else {
+            (sensorOrientation + deviceDegrees) % 360
+        }
         val map = physical.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val jpegSize = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
             ?.maxByOrNull { it.width.toLong() * it.height }
@@ -114,7 +130,7 @@ object PhysicalCameraCapture {
                                                 val request = opened.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                                                     addTarget(reader.surface)
                                                     set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                                                    set(CaptureRequest.JPEG_ORIENTATION, 90)
+                                                    set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation)
                                                 }.build()
                                                 configured.capture(request, object : CameraCaptureSession.CaptureCallback() {
                                                     override fun onCaptureFailed(

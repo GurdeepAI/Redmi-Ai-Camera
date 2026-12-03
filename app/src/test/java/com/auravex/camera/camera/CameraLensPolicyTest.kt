@@ -57,10 +57,10 @@ class CameraLensPolicyTest {
         assertEquals("rear", result.single().cameraId)
     }
 
-    @Test fun preservesPhysicalIdsForDisclosureButDoesNotPretendTheyAreCameraXDevices() {
+    @Test fun preservesPhysicalIdsAsMetadataWhileSelectingOnlyLogicalCameraXDevice() {
         val result = CameraLensPolicy.options(listOf(camera("logical", "Back", listOf(4.0f), listOf("0a", "0b"))))
         assertEquals(listOf("0a", "0b"), result.single().physicalIds)
-        assertTrue(CameraLensPolicy.supportsDirectPhysicalSelection(result.single()))
+        assertTrue(CameraLensPolicy.isCameraXSelectable(result.single()))
     }
 
     @Test fun focalLengthLabelIsStable() {

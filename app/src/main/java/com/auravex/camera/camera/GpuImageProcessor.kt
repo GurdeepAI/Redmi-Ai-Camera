@@ -89,9 +89,9 @@ object GpuImageProcessor {
     """
 
     /** Produces an in-memory graded preview; caller owns and must recycle the returned bitmap. */
-    fun renderPreview(context: Context, source: android.net.Uri, lut: CubeLut?): Bitmap {
+    fun renderPreview(context: Context, source: android.net.Uri, lut: CubeLut?, settings: GpuImageSettings = GpuImageSettings()): Bitmap {
         val decoded = decodeBounded(context, source)
-        return try { render(decoded, GpuImageSettings().bounded(), lut) }
+        return try { render(decoded, settings.bounded(), lut) }
         finally { if (!decoded.isRecycled) decoded.recycle() }
     }
 

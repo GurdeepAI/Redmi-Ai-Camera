@@ -13,6 +13,7 @@
 - Camera2 interop controls for manual ISO, shutter time, white-balance gains and lens focus distance, subject to hardware support.
 - Tap-to-focus, exposure compensation, flash modes and digital zoom bounded by detected camera capability.
 - Runtime diagnostics showing detected camera capabilities, physical sensor counts, focal lengths, RAW_SENSOR output dimensions, video output dimensions and advertised AE frame-rate ranges.
+- Camera module selector for separately enumerated CameraX camera IDs, plus a direct physical-sensor selector for still JPEG capture from physical members of a logical multi-camera. The direct Camera2 path temporarily releases CameraX, binds the JPEG output to the chosen physical ID, and restores the logical preview after capture; sensor output orientation follows device rotation.
 - Experimental Camera2 RAW_SENSOR-to-DNG still capture, gated by the selected camera's advertised RAW capability and RAW output sizes; the CameraX preview is temporarily released during the dedicated RAW session.
 - Three-frame Camera2 AE-bracket HDR capture, gated by a useful advertised AE compensation range, followed by local exposure fusion into a separate JPEG in Pictures/AURAVEX. The preview is released during capture and restored afterward.
 - Four-frame low-light capture on cameras advertising MANUAL_SENSOR: fixed 1/10 s (or nearest supported exposure) and ISO 800 (clamped to the camera range), followed by bounded-resolution per-channel trimmed-mean temporal denoising into a separate JPEG. The control is hidden when manual sensor capture is unavailable.
@@ -28,7 +29,7 @@ Manual Camera2 request options are configured to flow into CameraX repeating and
 
 ## Product roadmap
 
-- Independently selectable physical lenses where the device exposes them as selectable Camera2/CameraX cameras; current discovery reports physical IDs but does not yet bind an individual physical sensor.
+- Camera2 direct physical-sensor still JPEG capture for physical IDs exposed by a logical multi-camera, using OutputConfiguration.setPhysicalCameraId; the PHOTO shutter can target the selected physical sensor. The live preview remains on the logical CameraX camera, and RAW/HDR/night/portrait/video paths are not yet routed through the selected physical ID. A dedicated physical-ID preview session and integration across those capture modes remain pending.
 - Further focus calibration, exposure metering validation and camera-switch lifecycle testing.
 - Validate gallery thumbnail performance and EXIF/DNG metadata field availability across target devices.
 - Night multi-frame capture has an experimental four-frame implementation with temporal outlier rejection and requires target-device validation for exposure tuning, motion artefacts and image quality. Portrait segmentation is implemented as an on-device still-photo effect; hair, fine edges, low light and complex backgrounds require device/image-quality validation.

@@ -37,5 +37,5 @@ object CameraLensPolicy {
     fun focalLabel(focalLengthMm: Float?): String =
         focalLengthMm?.let { String.format(Locale.US, "%.1f mm", it) } ?: "Focal length unavailable"
 
-    fun supportsDirectPhysicalSelection(option: CameraLensOption): Boolean = option.cameraId.isNotBlank()
+    fun isCameraXSelectable(option: CameraLensOption): Boolean = option.cameraId.isNotBlank()
 }

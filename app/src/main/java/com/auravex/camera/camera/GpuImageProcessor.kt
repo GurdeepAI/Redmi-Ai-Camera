@@ -89,16 +89,32 @@ object GpuImageProcessor {
     """
 
     /** Produces an in-memory graded preview; caller owns and must recycle the returned bitmap. */
-    fun renderPreview(context: Context, source: android.net.Uri, lut: CubeLut?, settings: GpuImageSettings = GpuImageSettings()): Bitmap {
+    fun renderPreview(
+        context: Context,
+        source: android.net.Uri,
+        lut: CubeLut?,
+        settings: GpuImageSettings = GpuImageSettings(),
+        cropAspect: Float? = null
+    ): Bitmap {
         val decoded = decodeBounded(context, source)
-        return try { render(decoded, settings.bounded(), lut) }
-        finally { if (!decoded.isRecycled) decoded.recycle() }
+        val cropped = crop(decoded, cropAspect)
+        if (cropped !== decoded) decoded.recycle()
+        return try { render(cropped, settings.bounded(), lut) }
+        finally { if (!cropped.isRecycled) cropped.recycle() }
     }
 
     /** Reads a JPEG, processes it on an EGL/GLES2 off-screen surface, and saves a new JPEG. */
-    fun processAndSave(context: Context, source: android.net.Uri, settings: GpuImageSettings = GpuImageSettings(), lut: CubeLut? = null): android.net.Uri {
+    fun processAndSave(
+        context: Context,
+        source: android.net.Uri,
+        settings: GpuImageSettings = GpuImageSettings(),
+        lut: CubeLut? = null,
+        cropAspect: Float? = null
+    ): android.net.Uri {
         val decoded = decodeBounded(context, source)
-        val rendered = try { render(decoded, settings.bounded(), lut) } finally { if (!decoded.isRecycled) decoded.recycle() }
+        val cropped = crop(decoded, cropAspect)
+        if (cropped !== decoded) decoded.recycle()
+        val rendered = try { render(cropped, settings.bounded(), lut) } finally { if (!cropped.isRecycled) cropped.recycle() }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "AURAVEX_GPU_${System.currentTimeMillis()}.jpg")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -122,6 +138,12 @@ object GpuImageProcessor {
         } finally {
             rendered.recycle()
         }
+    }
+
+    private fun crop(bitmap: Bitmap, aspectRatio: Float?): Bitmap {
+        val rect = PhotoCropMath.centerCrop(bitmap.width, bitmap.height, aspectRatio)
+        if (rect.left == 0 && rect.top == 0 && rect.width == bitmap.width && rect.height == bitmap.height) return bitmap
+        return Bitmap.createBitmap(bitmap, rect.left, rect.top, rect.width, rect.height)
     }
 
     private fun decodeBounded(context: Context, uri: android.net.Uri): Bitmap {

@@ -54,15 +54,17 @@ object PhysicalCameraCapture {
             else -> 0
         }
         val sensorOrientation = physical.get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-        val isFront = logical.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+        val isFront = physical.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
             android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
         val jpegOrientation = PhysicalCameraOrientation.jpegOrientation(
             sensorOrientation, deviceDegrees, isFront
         )
         val map = physical.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val jpegSize = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
-            ?.maxByOrNull { it.width.toLong() * it.height }
-            ?: error("Selected physical sensor has no JPEG output size")
+        val jpegSizes = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
+            ?.map { PhysicalCameraCapturePolicy.PixelSize(it.width, it.height) }
+            ?: emptyList()
+        val selectedSize = PhysicalCameraCapturePolicy.chooseJpegSize(jpegSizes)
+        val jpegSize = android.util.Size(selectedSize.width, selectedSize.height)
         val reader = ImageReader.newInstance(jpegSize.width, jpegSize.height, android.graphics.ImageFormat.JPEG, 2)
         val thread = HandlerThread("AuravexPhysicalCapture").apply { start() }
         val handler = Handler(thread.looper)

@@ -63,6 +63,15 @@ class CameraLensPolicyTest {
         assertTrue(CameraLensPolicy.isCameraXSelectable(result.single()))
     }
 
+    @Test fun logicalMultiCameraIsNotPresentedAsAnIndividuallySelectableLens() {
+        val option = CameraLensPolicy.options(
+            listOf(camera("logical", "Back", listOf(1.8f, 4.2f), listOf("ultra", "wide")))
+        ).single()
+        assertEquals("Multi-camera", option.label)
+        assertEquals(null, option.focalLengthMm)
+        assertEquals(listOf("ultra", "wide"), option.physicalIds)
+    }
+
     @Test fun focalLengthLabelIsStable() {
         assertEquals("4.2 mm", CameraLensPolicy.focalLabel(4.2f))
         assertEquals("Focal length unavailable", CameraLensPolicy.focalLabel(null))

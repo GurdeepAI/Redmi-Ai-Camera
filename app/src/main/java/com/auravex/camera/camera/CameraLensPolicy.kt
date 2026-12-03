@@ -15,11 +15,12 @@ object CameraLensPolicy {
     fun options(cameras: List<CameraDeviceSummary>): List<CameraLensOption> =
         cameras.filter { it.facing == "Back" || it.facing == "Front" }
             .map { camera ->
-                val focal = camera.focalLengthsMm.minOrNull()
+                val focal = camera.focalLengthsMm.singleOrNull()
                 CameraLensOption(
                     cameraId = camera.id,
                     label = when {
                         camera.facing == "Front" -> "Front"
+                        camera.physicalCameraIds.isNotEmpty() -> "Multi-camera"
                         focal == null -> "Rear ${camera.id}"
                         focal < 2.5f -> "Ultra-wide"
                         focal < 5.5f -> "Wide"

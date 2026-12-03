@@ -2,6 +2,7 @@ package com.auravex.camera.camera
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoCropMathTest {
@@ -24,7 +25,7 @@ class PhotoCropMathTest {
     }
 
     @Test fun mapsEditorCropChoices() {
-        assertEquals(null, PhotoCropMath.aspectFor("Original"))
+        assertTrue(PhotoCropMath.aspectFor("Original") == null)
         assertEquals(1f, PhotoCropMath.aspectFor("1:1")!!, 0f)
         assertEquals(0.8f, PhotoCropMath.aspectFor("4:5")!!, 0.0001f)
         assertEquals(16f / 9f, PhotoCropMath.aspectFor("16:9")!!, 0.0001f)

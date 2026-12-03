@@ -3,16 +3,16 @@
 This is an engineering checklist, not a claim that the app is already ready for Google Play production.
 
 ## Product and device validation
-- [ ] Verify live preview and JPEG capture on every supported Android version.
-- [ ] Verify manual ISO and shutter against Camera2 capture results and saved-image EXIF.
-- [ ] Verify manual white balance against preview and saved-image output across the Kelvin range.
-- [ ] Verify that unsupported controls are disabled and automatic exposure/white balance can be restored.
+- [ ] Verify live preview and JPEG capture on every supported Android version (CameraX baseline implemented; handset validation pending).
+- [ ] Verify manual ISO and shutter against Camera2 capture results and saved-image EXIF (Camera2 interop controls implemented; handset validation pending).
+- [ ] Verify manual white balance against preview and saved-image output across the Kelvin range (gain conversion is approximate; calibration pending).
+- [ ] Verify that unsupported controls are disabled and automatic exposure/white balance can be restored (defensive bounds and reset path implemented; device validation pending).
 - [ ] Test front/rear camera switching, selector recovery and camera lifecycle changes.
-- [ ] Verify whether each physical sensor ID is independently selectable; do not equate physical-ID discovery or digital zoom with physical lens switching.
+- [ ] Implement and validate dedicated physical-ID live preview; current direct physical-ID still JPEG capture is implemented, but preview remains logical CameraX.
 - [ ] Test manual focus distance against real focus results, autofocus restoration, tap-to-focus, exposure compensation, flash, orientation and low-light capture.
-- [ ] Test image quality, memory pressure, thermal throttling, lifecycle changes, incoming calls and camera contention.
+- [ ] Test image quality, memory pressure, thermal throttling, lifecycle changes, incoming calls and camera contention on Redmi Note 12 Pro 5G.
 - [ ] Test accessibility, small screens, large text, dark mode and permission denial/revocation.
-- [ ] Run automated unit, UI and instrumentation tests; triage crashes and ANRs.
+- [ ] Expand automated coverage from current JVM unit tests to UI/instrumentation tests; triage crashes and ANRs.
 
 ## Privacy and security
 - [ ] Publish a public privacy policy that accurately describes every permission, data flow, SDK and retention period.

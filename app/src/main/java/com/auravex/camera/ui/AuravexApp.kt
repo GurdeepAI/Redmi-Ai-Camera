@@ -64,6 +64,9 @@ import com.auravex.camera.camera.NightCapture
 import com.auravex.camera.camera.PortraitPhotoProcessor
 import com.auravex.camera.camera.GpuImageProcessor
 import com.auravex.camera.camera.CubeLut
+import com.auravex.camera.camera.AiPhotoAnalyzer
+import com.auravex.camera.camera.AiPhotoAnalysis
+import com.auravex.camera.camera.SceneEnhancementPolicy
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -115,6 +118,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var selectedFilter by remember { mutableStateOf("Film") }
     var customLut by remember { mutableStateOf<CubeLut?>(null) }
     var gradedPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var aiPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var aiAnalysis by remember { mutableStateOf<AiPhotoAnalysis?>(null) }
+    var aiAnalysisForUri by remember { mutableStateOf<Uri?>(null) }
+    var aiAnalyzing by remember { mutableStateOf(false) }
+    var aiProcessingUri by remember { mutableStateOf<Uri?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
     val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -247,9 +255,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
-    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, selectedFilter, customLut) {
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, selectedFilter, customLut, aiAnalysisForUri) {
         val source = lastPhotoUri
-        if (showPhotoReview && source != null && !lastPhotoIsRaw && selectedFilter != "Original") {
+        if (showPhotoReview && source != null && !lastPhotoIsRaw && selectedFilter != "Original" && aiAnalysisForUri != source) {
             val lut = if (selectedFilter == "Custom") customLut else CubeLut.preset(selectedFilter)
             val preview = withContext(Dispatchers.IO) {
                 runCatching { GpuImageProcessor.renderPreview(context, source, lut) }.getOrNull()
@@ -259,6 +267,55 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         } else {
             gradedPreview?.recycle()
             gradedPreview = null
+        }
+    }
+
+    LaunchedEffect(showPhotoReview, lastPhotoUri, lastPhotoIsRaw, aiAnalysis, aiAnalysisForUri) {
+        val source = lastPhotoUri
+        val analysis = aiAnalysis
+        if (showPhotoReview && source != null && !lastPhotoIsRaw && analysis != null && aiAnalysisForUri == source) {
+            val preview = withContext(Dispatchers.IO) {
+                runCatching { GpuImageProcessor.renderPreview(context, source, null, SceneEnhancementPolicy.settings(analysis.scene)) }.getOrNull()
+            }
+            aiPreviewBitmap?.takeIf { it !== preview }?.recycle()
+            aiPreviewBitmap = preview
+        } else {
+            aiPreviewBitmap?.recycle()
+            aiPreviewBitmap = null
+        }
+    }
+
+    LaunchedEffect(aiProcessingUri) {
+        val sourceUri = aiProcessingUri
+        val analysis = aiAnalysis?.takeIf { aiAnalysisForUri == sourceUri }
+        if (sourceUri != null && analysis != null) {
+            viewModel.setControlStatus("Applying on-device AI scene enhancement…")
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    GpuImageProcessor.processAndSave(context, sourceUri,
+                        settings = SceneEnhancementPolicy.settings(analysis.scene), lut = null)
+                }
+            }
+            aiProcessingUri = null
+            result.onSuccess { outputUri ->
+                aiAnalysis = null
+                aiAnalysisForUri = null
+                aiPreviewBitmap?.recycle()
+                aiPreviewBitmap = null
+                gradedPreview?.recycle()
+                gradedPreview = null
+                selectedFilter = "Original"
+                lastPhotoUri = outputUri
+                lastPhotoIsRaw = false
+                photoMimeType = "image/jpeg"
+                viewModel.setControlStatus("AI-enhanced JPEG saved separately; source preserved")
+                Toast.makeText(context, "AI-enhanced photo saved", Toast.LENGTH_SHORT).show()
+            }.onFailure { error ->
+                viewModel.setControlStatus("AI enhancement failed: ${error.message ?: "processing unavailable"}")
+                Toast.makeText(context, "AI enhancement failed; original preserved", Toast.LENGTH_LONG).show()
+            }
+        } else if (sourceUri != null) {
+            aiProcessingUri = null
         }
     }
 
@@ -887,7 +944,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(if (lastPhotoIsRaw) "RAW / DNG REVIEW" else "PHOTO REVIEW", color = Gold, fontWeight = FontWeight.Bold)
-                    lastPhotoUri?.let { uri -> PhotoReviewImage(uri, lastPhotoIsRaw, gradedPreview) }
+                    lastPhotoUri?.let { uri -> PhotoReviewImage(uri, lastPhotoIsRaw, aiPreviewBitmap ?: gradedPreview) }
                     Text(
                         if (lastPhotoIsRaw) "Original RAW sensor data saved as DNG in Pictures/AURAVEX"
                         else "Original JPEG saved in Pictures/AURAVEX",
@@ -899,6 +956,41 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         color = Color.LightGray,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (!lastPhotoIsRaw) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                enabled = !aiAnalyzing && aiProcessingUri == null,
+                                onClick = {
+                                    val source = lastPhotoUri
+                                    if (source != null) {
+                                        aiAnalyzing = true
+                                        coroutineScope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { AiPhotoAnalyzer.analyze(context, source) }
+                                            }
+                                            aiAnalyzing = false
+                                            result.onSuccess { analysis ->
+                                                aiAnalysis = analysis
+                                                aiAnalysisForUri = source
+                                                selectedFilter = "Original"
+                                                viewModel.setControlStatus("AI scene analysis complete: ${analysis.scene}")
+                                            }.onFailure { error ->
+                                                Toast.makeText(context, "AI analysis failed: ${error.message ?: "model unavailable"}", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            ) { Text(if (aiAnalyzing) "ANALYSING…" else "AI ANALYZE", color = Gold) }
+                            TextButton(
+                                enabled = aiAnalysis != null && aiAnalysisForUri == lastPhotoUri && aiProcessingUri == null,
+                                onClick = { aiProcessingUri = lastPhotoUri }
+                            ) { Text(if (aiProcessingUri != null) "AI PROCESSING…" else "AI ENHANCE", color = Gold) }
+                        }
+                        if (aiAnalysis != null && aiAnalysisForUri == lastPhotoUri) {
+                            Text(aiAnalysis!!.summary(), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Text("AI PREVIEW • SCENE-ADAPTIVE DENOISE / DETAIL", color = Gold, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     Text("LIVE GRADE PREVIEW", color = Gold, style = MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Warm", "Cool", "Film", "Mono", "Vivid").forEach { preset ->

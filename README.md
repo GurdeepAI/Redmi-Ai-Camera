@@ -23,6 +23,7 @@
 - Combined local media library with separate photo and video tabs; photo thumbnails open EXIF review, while video thumbnails launch a compatible installed Android player using a read-granted MediaStore URI.
 - Photo and RAW/DNG review with available EXIF metadata plus MediaStore file name, size, dimensions, format and saved-time details; RAW files use the correct MIME type in Android Sharesheet sharing.
 - Centralised defensive bounds for ISO, shutter time, white balance, zoom and focus values, with JVM unit tests.
+- Physical-sensor JPEG orientation is isolated as a pure policy with JVM coverage for front/rear cameras across all four display rotations; failed or cancelled still captures clean up any partially created MediaStore output.
 - GitHub Actions runs unit tests before assembling the debug APK.
 
 Manual Camera2 request options are configured to flow into CameraX repeating and still capture requests. The handset's actual supported ranges, resulting image appearance and saved-photo metadata still require physical-device validation. The white-balance Kelvin-to-gain conversion is an approximation and needs calibration against device output.

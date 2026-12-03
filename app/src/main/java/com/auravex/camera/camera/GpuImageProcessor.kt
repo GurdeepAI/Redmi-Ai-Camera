@@ -19,13 +19,15 @@ data class GpuImageSettings(
     val exposure: Float = 0.12f,
     val contrast: Float = 1.08f,
     val saturation: Float = 1.04f,
-    val sharpening: Float = 0.18f
+    val sharpening: Float = 0.18f,
+    val denoise: Float = 0f
 ) {
     fun bounded() = copy(
         exposure = exposure.coerceIn(-2f, 2f),
         contrast = contrast.coerceIn(0.25f, 2.5f),
         saturation = saturation.coerceIn(0f, 2f),
-        sharpening = sharpening.coerceIn(0f, 1f)
+        sharpening = sharpening.coerceIn(0f, 1f),
+        denoise = denoise.coerceIn(0f, 1f)
     )
 }
 
@@ -46,6 +48,7 @@ object GpuImageProcessor {
         uniform float uContrast;
         uniform float uSaturation;
         uniform float uSharpen;
+        uniform float uDenoise;
         uniform sampler2D uLut;
         uniform float uLutEnabled;
         uniform float uLutSize;
@@ -55,7 +58,15 @@ object GpuImageProcessor {
             vec3 south = texture2D(uTexture, vTexCoord - vec2(0.0, uTexel.y)).rgb;
             vec3 east = texture2D(uTexture, vTexCoord + vec2(uTexel.x, 0.0)).rgb;
             vec3 west = texture2D(uTexture, vTexCoord - vec2(uTexel.x, 0.0)).rgb;
-            vec3 color = center.rgb + (center.rgb * 4.0 - north - south - east - west) * uSharpen;
+            float centerLuma = dot(center.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float wN = exp(-abs(dot(north, vec3(0.2126, 0.7152, 0.0722)) - centerLuma) * 18.0);
+            float wS = exp(-abs(dot(south, vec3(0.2126, 0.7152, 0.0722)) - centerLuma) * 18.0);
+            float wE = exp(-abs(dot(east, vec3(0.2126, 0.7152, 0.0722)) - centerLuma) * 18.0);
+            float wW = exp(-abs(dot(west, vec3(0.2126, 0.7152, 0.0722)) - centerLuma) * 18.0);
+            vec3 smoothColor = (center.rgb + north*wN + south*wS + east*wE + west*wW) /
+                (1.0 + wN + wS + wE + wW);
+            vec3 denoised = mix(center.rgb, smoothColor, uDenoise);
+            vec3 color = denoised + (center.rgb * 4.0 - north - south - east - west) * uSharpen;
             color *= exp2(uExposure);
             color = (color - 0.5) * uContrast + 0.5;
             float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -201,6 +212,7 @@ object GpuImageProcessor {
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uContrast"), settings.contrast)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSaturation"), settings.saturation)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSharpen"), settings.sharpening)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDenoise"), settings.denoise)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLutEnabled"), if (lut != null) 1f else 0f)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLutSize"), (lut?.size ?: 2).toFloat())
             if (lutTextureId != 0) {

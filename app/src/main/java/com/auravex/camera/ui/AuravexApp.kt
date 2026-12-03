@@ -70,6 +70,7 @@ import com.auravex.camera.camera.AiPhotoAnalysis
 import com.auravex.camera.camera.SceneEnhancementPolicy
 import com.auravex.camera.camera.PhotoCropMath
 import com.auravex.camera.camera.CameraLensPolicy
+import com.auravex.camera.camera.PhysicalCameraCapture
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -100,6 +101,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
     var selectedCameraId by remember { mutableStateOf("") }
+    var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastPhotoIsRaw by remember { mutableStateOf(false) }
     var photoMimeType by remember { mutableStateOf("image/jpeg") }
@@ -529,6 +531,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         onClick = {
                                             if (selectedCameraId != lens.cameraId && videoRecording == null) {
                                                 selectedCameraId = lens.cameraId
+                                                selectedPhysicalCameraId = null
                                                 resetCameraControls()
                                                 viewModel.setControlStatus("Switching to ${lens.label} camera (${lens.cameraId})…")
                                             }
@@ -540,10 +543,17 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             }
                             val physicalIds = selectableLenses.firstOrNull { it.cameraId == selectedCameraId }?.physicalIds.orEmpty()
                             if (physicalIds.isNotEmpty()) {
+                                Text("DIRECT PHYSICAL SENSOR CAPTURE", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(selected = selectedPhysicalCameraId == null, onClick = { selectedPhysicalCameraId = null }, label = { Text("Automatic") })
+                                    physicalIds.forEachIndexed { index, physicalId ->
+                                        FilterChip(selected = selectedPhysicalCameraId == physicalId, onClick = { selectedPhysicalCameraId = physicalId }, label = { Text("Sensor " + (index + 1) + " • " + physicalId) })
+                                    }
+                                }
                                 Text(
-                                    "This logical camera reports ${physicalIds.size} physical sensor IDs. CameraX can switch independently enumerated camera devices above, but cannot force one hidden physical ID inside this logical camera. The phone's camera service chooses the physical sensor.",
-                                    color = Color(0xFFFFCC80),
-                                    style = MaterialTheme.typography.bodySmall
+                                    if (selectedPhysicalCameraId == null) "Automatic uses the normal CameraX path. Choose a sensor to capture a still JPEG through Camera2 physical output routing. The live preview remains the logical camera preview."
+                                    else "Direct physical sensor selected. PHOTO shutter will request JPEG output from " + selectedPhysicalCameraId + "; portrait, RAW, HDR, night and video remain on their existing logical-camera paths.",
+                                    color = Color(0xFFFFCC80), style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -887,6 +897,22 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                             Toast.makeText(context, "Portrait effect unavailable; original photo kept", Toast.LENGTH_LONG).show()
                                         }
                                     }
+                                }
+                            } else if (selectedPhysicalCameraId != null && mode == "PHOTO") {
+                                val physicalId = selectedPhysicalCameraId!!
+                                coroutineScope.launch {
+                                    viewModel.setControlStatus("Capturing directly from physical sensor " + physicalId + "…")
+                                    runCatching { PhysicalCameraCapture.capture(context, selectedCameraId, physicalId) }
+                                        .onSuccess { uri ->
+                                            lastPhotoUri = uri
+                                            lastPhotoIsRaw = false
+                                            photoMimeType = "image/jpeg"
+                                            showPhotoReview = true
+                                            viewModel.setControlStatus("Physical sensor JPEG saved to Pictures/AURAVEX")
+                                        }.onFailure { error ->
+                                            viewModel.setControlStatus("Physical sensor capture unavailable: " + (error.message ?: "camera configuration rejected"))
+                                            Toast.makeText(context, "Physical sensor capture failed", Toast.LENGTH_LONG).show()
+                                        }
                                 }
                             } else {
                                 capturePhoto(context, cameraController) { uri ->

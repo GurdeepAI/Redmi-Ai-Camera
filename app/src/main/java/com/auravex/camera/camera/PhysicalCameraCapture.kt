@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -55,11 +56,9 @@ object PhysicalCameraCapture {
         val sensorOrientation = physical.get(android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
         val isFront = logical.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
             android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
-        val jpegOrientation = if (isFront) {
-            (sensorOrientation - deviceDegrees + 360) % 360
-        } else {
-            (sensorOrientation + deviceDegrees) % 360
-        }
+        val jpegOrientation = PhysicalCameraOrientation.jpegOrientation(
+            sensorOrientation, deviceDegrees, isFront
+        )
         val map = physical.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val jpegSize = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)
             ?.maxByOrNull { it.width.toLong() * it.height }
@@ -73,14 +72,14 @@ object PhysicalCameraCapture {
         var outputUri: Uri? = null
         try {
             suspendCancellableCoroutine { continuation ->
-                var finished = false
+                val finished = AtomicBoolean(false)
                 fun fail(error: Throwable) {
-                    if (!finished) {
-                        finished = true
+                    if (finished.compareAndSet(false, true)) {
                         continuation.resumeWithException(error)
                     }
                 }
                 continuation.invokeOnCancellation {
+                    finished.set(true)
                     runCatching { session?.close() }
                     runCatching { device?.close() }
                 }
@@ -92,7 +91,7 @@ object PhysicalCameraCapture {
                     } finally {
                         image.close()
                     }
-                    if (!finished) {
+                    if (!finished.get()) {
                         runCatching {
                             val values = ContentValues().apply {
                                 put(MediaStore.Images.Media.DISPLAY_NAME,
@@ -102,11 +101,11 @@ object PhysicalCameraCapture {
                             }
                             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                                 ?: error("Unable to create output photo")
+                            outputUri = uri
                             context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                                 ?: error("Unable to write output photo")
-                            outputUri = uri
-                            finished = true
-                            continuation.resume(uri)
+                            if (finished.compareAndSet(false, true)) continuation.resume(uri)
+                            else context.contentResolver.delete(uri, null, null)
                         }.onFailure(::fail)
                     }
                 }, handler)

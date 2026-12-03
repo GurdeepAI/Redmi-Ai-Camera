@@ -69,6 +69,7 @@ import com.auravex.camera.camera.AiPhotoAnalyzer
 import com.auravex.camera.camera.AiPhotoAnalysis
 import com.auravex.camera.camera.SceneEnhancementPolicy
 import com.auravex.camera.camera.PhotoCropMath
+import com.auravex.camera.camera.CameraLensPolicy
 import com.auravex.camera.camera.HdrBracketPolicy
 import android.os.Handler
 import android.os.Looper
@@ -356,6 +357,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
 
     val backCamera = cameras.firstOrNull { it.facing == "Back" }
+    val selectableLenses = remember(cameras) { CameraLensPolicy.options(cameras) }
     LaunchedEffect(cameras) {
         if (selectedCameraId.isBlank()) selectedCameraId = backCamera?.id ?: cameras.firstOrNull()?.id.orEmpty()
     }
@@ -512,6 +514,38 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             Text("CAMERA CAPABILITIES", color = Gold, fontWeight = FontWeight.Bold)
                             if (cameras.isEmpty()) Text("Reading camera capabilities…", color = Color.White)
                             cameras.forEach { CameraSummary(it) }
+                        }
+                    }
+                }
+
+                if (selectableLenses.size > 1) {
+                    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("DIRECT CAMERA / LENS SELECTION", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                selectableLenses.forEach { lens ->
+                                    FilterChip(
+                                        selected = selectedCameraId == lens.cameraId,
+                                        onClick = {
+                                            if (selectedCameraId != lens.cameraId && videoRecording == null) {
+                                                selectedCameraId = lens.cameraId
+                                                resetCameraControls()
+                                                viewModel.setControlStatus("Switching to ${lens.label} camera (${lens.cameraId})…")
+                                            }
+                                        },
+                                        enabled = videoRecording == null,
+                                        label = { Text("${lens.label} • ${CameraLensPolicy.focalLabel(lens.focalLengthMm)}") }
+                                    )
+                                }
+                            }
+                            val physicalIds = selectableLenses.firstOrNull { it.cameraId == selectedCameraId }?.physicalIds.orEmpty()
+                            if (physicalIds.isNotEmpty()) {
+                                Text(
+                                    "Logical multi-camera exposes ${physicalIds.size} physical sensor IDs. This CameraX controller can select independently enumerated camera devices; it cannot force a hidden physical ID within one logical camera.",
+                                    color = Color(0xFFFFCC80),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }

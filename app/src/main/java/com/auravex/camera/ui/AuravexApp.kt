@@ -834,7 +834,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         )
                                         Toast.makeText(context, "RAW capture failed", Toast.LENGTH_LONG).show()
                                     }
-                                }
+                                }, physicalCameraId = selectedPhysicalCameraId)
                             }
                         ) { Text(if (rawCaptureInProgress) "CAPTURING RAW…" else "RAW / DNG", color = Gold) }
                     }

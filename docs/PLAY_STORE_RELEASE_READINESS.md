@@ -1,39 +1,49 @@
 # AURAVEX — Commercial Release Readiness
 
-This is an engineering checklist, not a claim that the app is already ready for Google Play production.
+This checklist tracks work still required before a production release. A successful cloud build is not equivalent to device validation or Play Store readiness.
 
-## Product and device validation
-- [ ] Verify live preview and JPEG capture on every supported Android version (CameraX baseline implemented; handset validation pending).
-- [ ] Verify manual ISO and shutter against Camera2 capture results and saved-image EXIF (Camera2 interop controls implemented; handset validation pending).
-- [ ] Verify manual white balance against preview and saved-image output across the Kelvin range (gain conversion is approximate; calibration pending).
-- [ ] Verify that unsupported controls are disabled and automatic exposure/white balance can be restored (defensive bounds and reset path implemented; device validation pending).
-- [ ] Test front/rear camera switching, selector recovery and camera lifecycle changes.
-- [ ] Implement and validate dedicated physical-ID live preview; current direct physical-ID still JPEG capture is implemented, but preview remains logical CameraX.
-- [ ] Test manual focus distance against real focus results, autofocus restoration, tap-to-focus, exposure compensation, flash, orientation and low-light capture.
-- [ ] Test image quality, memory pressure, thermal throttling, lifecycle changes, incoming calls and camera contention on Redmi Note 12 Pro 5G.
-- [ ] Test accessibility, small screens, large text, dark mode and permission denial/revocation.
-- [ ] Expand automated coverage from current JVM unit tests to UI/instrumentation tests; triage crashes and ANRs.
+## Stage 5 — Device validation and product quality
+- [ ] Install and launch on the target Redmi Note 12 Pro 5G; record Android build, camera IDs and reported capabilities.
+- [ ] Verify live preview, JPEG capture, orientation, front/rear switching and lifecycle recovery.
+- [ ] Verify manual ISO, shutter, focus, white balance, exposure compensation and flash against Camera2 results and saved EXIF.
+- [ ] Verify direct physical-sensor preview and JPEG capture for every exposed physical ID; test fallback and camera contention.
+- [ ] Verify RAW/DNG metadata and file integrity; test physical-camera routing where supported.
+- [ ] Verify HDR bracket exposures, fusion output and motion artefacts; verify Night capture exposure and motion artefacts.
+- [ ] Verify portrait segmentation edges, GPU processing, LUT import, crop and saved output while preserving the source image.
+- [ ] Record video with stabilisation enabled/disabled on supported and unsupported camera configurations.
+- [ ] Verify microphone defaults to OFF, runtime permission is requested only after opt-in, denial produces silent video, and audio is present only after permission is granted.
+- [ ] Measure capture latency, preview frame rate, memory pressure, thermal throttling and long-session stability.
+- [ ] Test permission denial/revocation, rotation, app background/foreground, incoming calls and camera contention.
+- [ ] Test accessibility, large text, contrast, touch targets and supported screen sizes.
+- [ ] Add UI/instrumentation tests for critical flows and triage crashes/ANRs.
 
-## Privacy and security
-- [ ] Publish a public privacy policy that accurately describes every permission, data flow, SDK and retention period.
-- [ ] Complete the Google Play Data safety form from the final production build and all included SDKs.
-- [ ] Request only permissions used by shipped features. Microphone permission has been removed until video audio capture is implemented.
-- [ ] Confirm no photo, video, EXIF or device identifier is transmitted without a clear user action and disclosure.
-- [ ] Add a user-facing privacy page and support contact before production.
-- [ ] Review backup, exported components, network security and dependency vulnerabilities.
-
-## Google Play distribution
-- [ ] Confirm the current Play target API requirement before submission.
-- [ ] Create and securely back up the production upload keystore; never commit it to Git.
+## Stage 6 — Privacy, security and distribution
+- [ ] Publish a public privacy policy that accurately describes permissions, data flows, included SDKs and retention.
+- [ ] Add an in-app privacy page and a valid support contact.
+- [ ] Complete Google Play Data safety from the final production build and all included SDKs.
+- [ ] Confirm no photo, video, EXIF or device identifier is transmitted without clear user action and disclosure.
+- [ ] Review backup, exported components, network security configuration and dependency vulnerabilities.
+- [ ] Confirm the current Google Play target API requirement before submission.
+- [ ] Create and securely back up a production upload keystore; never commit it to Git.
 - [ ] Configure Play App Signing and protected CI secrets.
-- [ ] Produce a signed Android App Bundle (AAB), not only a debug APK.
+- [ ] Add a reproducible CI release workflow that runs tests, builds a minified release APK/AAB and verifies the output.
+- [ ] Produce and validate a signed Android App Bundle (AAB).
 - [ ] Prepare store listing, screenshots, feature graphic, app icon, category, contact details and content rating.
 - [ ] Complete internal, closed and required pre-release testing tracks.
 - [ ] Review Google Play Developer Program Policies, Camera/Photos and Videos permissions policy, and applicable consumer/privacy laws.
-- [ ] Establish crash reporting, release monitoring, support and a process for security updates.
+- [ ] Establish crash reporting, release monitoring, support and a security-update process.
 
-## Current known limitations
-- Manual ISO, shutter, white-balance and focus requests are implemented through CameraX Camera2 interop. Device-specific operation and the actual saved-photo result still require physical-device verification.
-- Front/rear camera selection uses Camera2 camera IDs through CameraX filtering. Physical camera IDs are enumerated for diagnostics; independently selectable physical-lens binding is not yet implemented or validated.
-- The app currently has a basic JPEG capture path; RAW/DNG, HDR, night stacking, portrait segmentation, video, gallery/editor and AI processing are not complete.
-- The existing debug build is not a signed production release.
+## Current known limitations and release blockers
+- Automated JVM tests and debug APK assembly pass in CI; no physical handset test result is available yet.
+- Camera2 feature support and actual output quality vary by sensor, firmware and stream combination. The target handset must be tested before these features can be described as verified.
+- HDR uses display-referred exposure fusion and does not align moving subjects; motion can cause ghosting.
+- Night capture uses a bounded multi-frame temporal denoise strategy without motion alignment; movement can cause ghosting or blur.
+- Portrait segmentation, GPU processing, LUT output and scene-adaptive enhancement require visual quality and performance review on-device.
+- The current CI artifact is a debug APK, not a signed production release. No production signing key or signed AAB is configured.
+- Store assets, privacy policy, in-app privacy/support information, Data safety declarations and policy review remain outstanding.
+
+## Permission and data-flow baseline
+- Camera permission is required for preview and capture.
+- Microphone permission is declared for optional video audio, is requested at runtime only after the user enables audio, and audio is OFF by default.
+- Photos and videos are saved locally through MediaStore. The current camera path does not upload captures to a cloud service.
+- Reassess this section against the final release build and every bundled SDK before completing Play Data safety.

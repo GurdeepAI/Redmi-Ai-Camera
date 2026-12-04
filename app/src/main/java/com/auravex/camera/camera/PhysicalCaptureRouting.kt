@@ -3,6 +3,7 @@ package com.auravex.camera.camera
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.os.Handler
@@ -20,6 +21,10 @@ object PhysicalCaptureRouting {
             }
             manager.getCameraCharacteristics(physicalCameraId)
         }
+
+    fun <T> setRequestKey(builder: CaptureRequest.Builder, key: CaptureRequest.Key<T>, value: T, physicalCameraId: String?) {
+        if (physicalCameraId == null) builder.set(key, value) else builder.setPhysicalCameraKey(key, value, physicalCameraId)
+    }
 
     fun createSession(
         device: CameraDevice,

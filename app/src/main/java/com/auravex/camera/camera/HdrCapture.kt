@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executor
 
 /**
  * Camera2 three-frame AE bracket and bounded-resolution exposure fusion.
@@ -34,7 +35,8 @@ object HdrCapture {
         context: Context,
         cameraId: String,
         compensationIndices: List<Int>,
-        onComplete: (Result<Uri>) -> Unit
+        onComplete: (Result<Uri>) -> Unit,
+        physicalCameraId: String? = null
     ) {
         val app = context.applicationContext
         val worker = HandlerThread("AuravexHdrCapture").apply { start() }
@@ -196,7 +198,7 @@ object HdrCapture {
         }
 
         try {
-            val characteristics = manager.getCameraCharacteristics(cameraId)
+            val characteristics = PhysicalCaptureRouting.characteristics(manager, cameraId, physicalCameraId)
             val range = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
                 ?: throw IllegalStateException("Selected camera does not expose AE compensation")
             require(compensationIndices.size == 3 && compensationIndices.distinct().size == 3) {
@@ -241,7 +243,7 @@ object HdrCapture {
                     camera = opened
                     val outputReader = reader ?: return finish(Result.failure(IllegalStateException("HDR reader unavailable")))
                     try {
-                        opened.createCaptureSession(listOf(outputReader.surface), object : CameraCaptureSession.StateCallback() {
+                        PhysicalCaptureRouting.createSession(opened, outputReader.surface, physicalCameraId, Executor { command -> handler.post(command) }, handler, object : CameraCaptureSession.StateCallback() {
                             override fun onConfigured(configured: CameraCaptureSession) {
                                 if (completed.get()) {
                                     configured.close()
@@ -254,7 +256,7 @@ object HdrCapture {
                             override fun onConfigureFailed(failed: CameraCaptureSession) {
                                 finish(Result.failure(IllegalStateException("Camera rejected the HDR capture session")))
                             }
-                        }, handler)
+                        })
                     } catch (error: Throwable) {
                         finish(Result.failure(error))
                     }

@@ -165,11 +165,11 @@ object HdrCapture {
             try {
                 val request = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                     addTarget(reader!!.surface)
-                    set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                    set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                    set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, compensation)
-                    set(CaptureRequest.CONTROL_AE_LOCK, false)
-                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_MODE, CONTROL_MODE_AUTO, physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_AE_MODE, CONTROL_AE_MODE_ON, physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, compensation, physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_AE_LOCK, false, physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_AF_MODE, CONTROL_AF_MODE_CONTINUOUS_PICTURE, physicalCameraId)
                     set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 }.build()
                 active.capture(request, object : CameraCaptureSession.CaptureCallback() {

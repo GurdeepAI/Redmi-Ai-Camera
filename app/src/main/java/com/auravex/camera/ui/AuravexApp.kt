@@ -400,8 +400,36 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val maxZoom = activeCamera?.maxDigitalZoom?.coerceAtLeast(1f) ?: 1f
     val isoRange = activeCamera?.isoRange ?: (50..3200)
     val exposureRange = activeCamera?.exposureRangeNs ?: (100_000L..500_000_000L)
-    val exposureCompRange = activeCamera?.exposureCompensationRange ?: (0..0)
-    val exposureCompStep = activeCamera?.exposureCompensationStep ?: 0f
+    val selectedStillCharacteristics = remember(selectedCameraId, selectedPhysicalCameraId) {
+        runCatching {
+            val manager = context.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            if (selectedPhysicalCameraId == null) manager.getCameraCharacteristics(selectedCameraId)
+            else {
+                val logical = manager.getCameraCharacteristics(selectedCameraId)
+                require(selectedPhysicalCameraId in logical.physicalCameraIds)
+                manager.getCameraCharacteristics(selectedPhysicalCameraId!!)
+            }
+        }.getOrNull()
+    }
+    val selectedStillCapabilities = selectedStillCharacteristics?.get(
+        android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES
+    ) ?: intArrayOf()
+    val selectedStillMap = selectedStillCharacteristics?.get(
+        android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP
+    )
+    val selectedStillRawSupported = selectedStillCapabilities.contains(
+        android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW
+    ) && !selectedStillMap?.getOutputSizes(android.graphics.ImageFormat.RAW_SENSOR).isNullOrEmpty()
+    val selectedStillManualSensorSupported = selectedStillCapabilities.contains(
+        android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR
+    ) && selectedStillCharacteristics?.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE) != null
+        && selectedStillCharacteristics.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) != null
+    val exposureCompRange = selectedStillCharacteristics?.get(
+        android.hardware.camera2.CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE
+    )?.let { it.lower..it.upper } ?: (0..0)
+    val exposureCompStep = selectedStillCharacteristics?.get(
+        android.hardware.camera2.CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP
+    )?.let { if (it.denominator != 0) it.numerator.toFloat() / it.denominator else 0f } ?: 0f
     val hdrBracket = HdrBracketPolicy.create(exposureCompRange, exposureCompStep)
     val resetCameraControls = {
         viewModel.resetCameraSettings()
@@ -729,7 +757,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }
                         Text(if (flashAvailable) flashLabel else "FLASH UNAVAILABLE", color = if (flashAvailable) Gold else Color.Gray)
                     }
-                    if (mode == "PHOTO" && activeCamera?.manualSensor == true) {
+                    if (mode == "PHOTO" && selectedStillManualSensorSupported) {
                         TextButton(
                             enabled = hasCameraPermission && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
                             onClick = {
@@ -796,7 +824,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             Text(if (hdrCaptureInProgress) "CAPTURING HDR…" else "HDR 3-FRAME", color = Gold)
                         }
                     }
-                    if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
+                    if (mode == "PHOTO" && selectedStillRawSupported) {
                         TextButton(
                             enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
                             onClick = {

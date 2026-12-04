@@ -15,13 +15,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executor
 
 /** Four-frame low-light temporal stack. Caller unbinds CameraX and restores preview in onComplete. */
 object NightCapture {
     private const val FRAME_COUNT=4
     private const val TIMEOUT_MS=35_000L
     private const val MAX_OUTPUT_PIXELS=6_000_000L
-    fun capture(context:Context,cameraId:String,onComplete:(Result<Uri>)->Unit) {
+    fun capture(context:Context,cameraId:String,onComplete:(Result<Uri>)->Unit,physicalCameraId:String?=null) {
         val app=context.applicationContext
         val worker=HandlerThread("AuravexNightCapture").apply{start()}
         val handler=Handler(worker.looper)
@@ -124,7 +125,7 @@ object NightCapture {
             } catch(error:Throwable){finish(Result.failure(error))}
         }
         try {
-            val c=manager.getCameraCharacteristics(cameraId)
+            val c=PhysicalCaptureRouting.characteristics(manager,cameraId,physicalCameraId)
             val caps=c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?:intArrayOf()
             require(caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR)){
                 "Selected camera does not support manual sensor capture"
@@ -153,14 +154,14 @@ object NightCapture {
                 override fun onOpened(opened:CameraDevice){
                     if(completed.get()){opened.close();return}; camera=opened
                     try {
-                        opened.createCaptureSession(listOf(reader!!.surface),object:CameraCaptureSession.StateCallback(){
+                        PhysicalCaptureRouting.createSession(opened,reader!!.surface,physicalCameraId,Executor{command->handler.post(command)},handler,object:CameraCaptureSession.StateCallback(){
                             override fun onConfigured(configured:CameraCaptureSession){
                                 if(completed.get()){configured.close();return};session=configured;captureNext(configured,opened)
                             }
                             override fun onConfigureFailed(failed:CameraCaptureSession){
                                 finish(Result.failure(IllegalStateException("Night capture session configuration failed")))
                             }
-                        },handler)
+                        })
                     } catch(error:Throwable){finish(Result.failure(error))}
                 }
                 override fun onDisconnected(disconnected:CameraDevice){

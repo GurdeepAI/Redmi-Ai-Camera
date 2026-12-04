@@ -222,35 +222,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
 
     LaunchedEffect(showGallery) {
-        if (showSettings) {
-        Dialog(onDismissRequest = { showSettings = false }) {
-            Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("SETTINGS", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { showSettings = false }) { Text("DONE", color = Gold) }
-                    }
-                    Text("CAPTURE", color = Gold, style = MaterialTheme.typography.labelLarge)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("AI enhance after capture", color = Color.White); Text("Saves an enhanced copy and retains the original", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
-                        Switch(checked = autoEnhanceAfterCapture, onCheckedChange = { autoEnhanceAfterCapture = it })
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Viewfinder grid", color = Color.White)
-                        Switch(checked = showGrid, onCheckedChange = { showGrid = it })
-                    }
-                    Text("VIDEO DEFAULTS", color = Gold, style = MaterialTheme.typography.labelLarge)
-                    Text("Quality: $selectedVideoQuality", color = Color.White)
-                    Text("Target frame rate: ${selectedVideoFps} fps (device support dependent)", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    Text("CAMERA CAPABILITIES", color = Gold, style = MaterialTheme.typography.labelLarge)
-                    cameras.forEach { CameraSummary(it) }
-                    Text("Unsupported features are reported rather than simulated. Actual sensor output must be verified on this phone.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-
-    if (showGallery) {
+        if (showGallery) {
             galleryLoading = true
             val media = withContext(Dispatchers.IO) {
                 val photos = runCatching {
@@ -1188,6 +1160,34 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         }
                     }
                     TextButton(enabled = videoRecording == null, onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        Dialog(onDismissRequest = { showSettings = false }) {
+            Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("SETTINGS", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showSettings = false }) { Text("DONE", color = Gold) }
+                    }
+                    Text("CAPTURE", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("AI enhance after capture", color = Color.White); Text("Saves an enhanced copy and retains the original", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                        Switch(checked = autoEnhanceAfterCapture, onCheckedChange = { autoEnhanceAfterCapture = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Viewfinder grid", color = Color.White)
+                        Switch(checked = showGrid, onCheckedChange = { showGrid = it })
+                    }
+                    Text("VIDEO DEFAULTS", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("Quality: $selectedVideoQuality", color = Color.White)
+                    Text("Target frame rate: ${selectedVideoFps} fps (device support dependent)", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Text("CAMERA CAPABILITIES", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    cameras.forEach { CameraSummary(it) }
+                    Text("Unsupported features are reported rather than simulated. Actual sensor output must be verified on this phone.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

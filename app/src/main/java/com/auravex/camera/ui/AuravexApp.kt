@@ -15,6 +15,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.hardware.camera2.CaptureRequest
 import android.net.Uri
 import android.content.Intent
 import android.content.ContentValues
@@ -42,10 +45,13 @@ import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.camera.core.CameraSelector
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.core.ImageCapture
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.CameraController
 import androidx.camera.view.video.AudioConfig
+import androidx.core.content.ContextCompat
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
@@ -86,6 +92,16 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var mode by remember { mutableStateOf("PHOTO") }
+    var videoStabilizationEnabled by remember { mutableStateOf(true) }
+    var audioEnabled by remember { mutableStateOf(false) }
+    var audioPermissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        audioPermissionGranted = granted
+        audioEnabled = granted
+        viewModel.setControlStatus(if (granted) "Video microphone enabled" else "Microphone permission denied; recording remains silent")
+    }
     var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
     var physicalPreviewPaused by remember { mutableStateOf(false) }
     val physicalPreviewActive = selectedPhysicalCameraId != null && mode == "PHOTO" && !physicalPreviewPaused
@@ -99,6 +115,25 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         if (hasCameraPermission && cameraXShouldBind) cameraController.bindToLifecycle(lifecycleOwner)
         else cameraController.unbind()
         onDispose { cameraController.unbind() }
+    }
+
+    LaunchedEffect(videoStabilizationEnabled, mode, hasCameraPermission, cameraXShouldBind) {
+        if (mode == "VIDEO" && hasCameraPermission && cameraXShouldBind) {
+            runCatching {
+                cameraController.cameraControl?.let { control ->
+                    val options = CaptureRequestOptions.Builder()
+                        .setCaptureRequestOption(
+                            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                            if (videoStabilizationEnabled) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                            else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                        )
+                        .build()
+                    Camera2CameraControl.from(control).setCaptureRequestOptions(options)
+                }
+            }.onFailure {
+                viewModel.setControlStatus("Video stabilisation unavailable")
+            }
+        }
     }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -730,11 +765,46 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             mode = item
                             viewModel.setManual(item == "PRO")
                             if (item == "PORTRAIT") viewModel.setControlStatus("Portrait mode uses on-device subject segmentation after capture")
-                            if (item == "VIDEO") viewModel.setControlStatus("Silent video mode ready")
+                            if (item == "VIDEO") viewModel.setControlStatus("Video ready • stabilisation setting available • microphone optional")
                         }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                             Text(item, color = if (mode == item) Gold else Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    }
+                }
+
+
+                if (mode == "VIDEO") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            enabled = videoRecording == null,
+                            onClick = {
+                                videoStabilizationEnabled = !videoStabilizationEnabled
+                                viewModel.setControlStatus(if (videoStabilizationEnabled) "Video stabilisation enabled" else "Video stabilisation disabled")
+                            }
+                        ) {
+                            Text(if (videoStabilizationEnabled) "STABILISATION ON" else "STABILISATION OFF", color = if (videoStabilizationEnabled) Gold else Color.LightGray)
+                        }
+                        TextButton(
+                            enabled = videoRecording == null,
+                            onClick = {
+                                if (audioEnabled) {
+                                    audioEnabled = false
+                                    viewModel.setControlStatus("Video microphone disabled; next recording will be silent")
+                                } else if (audioPermissionGranted) {
+                                    audioEnabled = true
+                                    viewModel.setControlStatus("Video microphone enabled")
+                                } else {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }
+                        ) {
+                            Text(if (audioEnabled) "MIC ON" else "MIC OFF", color = if (audioEnabled) Gold else Color.LightGray)
+                        }
                     }
                 }
 
@@ -900,13 +970,13 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                     runCatching {
                                         cameraController.startRecording(
                                             output,
-                                            AudioConfig.AUDIO_DISABLED,
+                                            if (audioEnabled && audioPermissionGranted) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED,
                                             context.mainExecutor,
                                             androidx.core.util.Consumer { event ->
                                                 when (event) {
                                                     is VideoRecordEvent.Start -> {
                                                         videoRecordingStarted = true
-                                                        viewModel.setControlStatus("Recording video (silent)")
+                                                        viewModel.setControlStatus(if (audioEnabled) "Recording video with microphone" else "Recording video (silent)")
                                                     }
                                                     is VideoRecordEvent.Finalize -> {
                                                         videoRecording = null

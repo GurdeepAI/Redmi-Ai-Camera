@@ -106,6 +106,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         viewModel.setControlStatus(if (granted) "Video microphone enabled" else "Microphone permission denied; recording remains silent")
     }
     var selectedPhysicalCameraId by remember { mutableStateOf<String?>(null) }
+    var selectedCameraId by remember { mutableStateOf("") }
     var physicalPreviewPaused by remember { mutableStateOf(false) }
     val physicalPreviewActive = selectedPhysicalCameraId != null && mode == "PHOTO" && !physicalPreviewPaused
     val cameraXShouldBind = selectedPhysicalCameraId == null || mode != "PHOTO"
@@ -158,7 +159,6 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
     var showDiagnostics by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
-    var selectedCameraId by remember { mutableStateOf("") }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastPhotoIsRaw by remember { mutableStateOf(false) }
     var photoMimeType by remember { mutableStateOf("image/jpeg") }

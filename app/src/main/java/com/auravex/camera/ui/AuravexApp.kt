@@ -1,5 +1,6 @@
 package com.auravex.camera.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -197,6 +198,31 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var aiAnalyzing by remember { mutableStateOf(false) }
     var aiProcessingUri by remember { mutableStateOf<Uri?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
+
+    // Back navigation is hierarchical: dismiss the topmost screen/panel first.
+    // The camera view is the app's home screen; Back there finishes the activity.
+    BackHandler(enabled = true) {
+        when {
+            showSettings -> showSettings = false
+            showGallery -> showGallery = false
+            showPhotoReview -> showPhotoReview = false
+            showDiagnostics -> showDiagnostics = false
+            videoRecording != null -> {
+                videoFinalizing = true
+                viewModel.setControlStatus("Stopping video before leaving recording mode…")
+                videoRecording?.stop()
+            }
+            mode != "PHOTO" -> {
+                mode = "PHOTO"
+                if (settings.manualMode) viewModel.setManual(false)
+            }
+            selectedPhysicalCameraId != null -> {
+                selectedPhysicalCameraId = null
+                physicalPreviewPaused = false
+            }
+            else -> (context as? android.app.Activity)?.finish()
+        }
+    }
     val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             coroutineScope.launch {

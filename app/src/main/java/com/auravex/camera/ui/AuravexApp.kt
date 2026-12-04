@@ -731,16 +731,18 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && activeCamera?.manualSensor == true) {
                         TextButton(
-                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && !nightCaptureInProgress && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
                             onClick = {
                                 nightCaptureInProgress = true
                                 viewModel.setManual(false)
                                 viewModel.setControlStatus("Capturing four low-light frames…")
+                                physicalPreviewPaused = selectedPhysicalCameraId != null
                                 cameraController.unbind()
-                                NightCapture.capture(context, selectedCameraId) { result ->
-                                    val previewRestored = runCatching { cameraController.bindToLifecycle(lifecycleOwner) }.isSuccess ||
+                                NightCapture.capture(context, selectedCameraId, onComplete = { result ->
+                                    val previewRestored = if (selectedPhysicalCameraId != null) true else runCatching { cameraController.bindToLifecycle(lifecycleOwner) }.isSuccess ||
                                         runCatching { cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA; cameraController.bindToLifecycle(lifecycleOwner) }.isSuccess
                                     nightCaptureInProgress = false
+                                    physicalPreviewPaused = false
                                     result.onSuccess { uri ->
                                         viewModel.setControlStatus(if (previewRestored) "Night JPEG saved to Pictures/AURAVEX" else "Night photo saved; preview restart failed")
                                         lastPhotoUri = uri
@@ -752,26 +754,28 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         viewModel.setControlStatus("Night capture failed: " + (error.message ?: "camera error"))
                                         Toast.makeText(context, "Night capture failed", Toast.LENGTH_LONG).show()
                                     }
-                                }
+                                }, physicalCameraId = selectedPhysicalCameraId)
                             }
                         ) { Text(if (nightCaptureInProgress) "CAPTURING NIGHT…" else "NIGHT 4-FRAME", color = Gold) }
                     }
                     if (mode == "PHOTO" && hdrBracket != null) {
                         TextButton(
-                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && !hdrCaptureInProgress && !rawCaptureInProgress && videoRecording == null,
                             onClick = {
                                 hdrCaptureInProgress = true
                                 viewModel.setManual(false)
                                 viewModel.setControlStatus("Capturing three HDR exposure brackets…")
+                                physicalPreviewPaused = selectedPhysicalCameraId != null
                                 cameraController.unbind()
-                                HdrCapture.capture(context, selectedCameraId, hdrBracket.asList()) { result ->
-                                    val previewRestored = runCatching {
+                                HdrCapture.capture(context, selectedCameraId, hdrBracket.asList(), onComplete = { result ->
+                                    val previewRestored = if (selectedPhysicalCameraId != null) true else runCatching {
                                         cameraController.bindToLifecycle(lifecycleOwner)
                                     }.isSuccess || runCatching {
                                         cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                                         cameraController.bindToLifecycle(lifecycleOwner)
                                     }.isSuccess
                                     hdrCaptureInProgress = false
+                                    physicalPreviewPaused = false
                                     result.onSuccess { uri ->
                                         viewModel.setControlStatus(
                                             if (previewRestored) "HDR exposure-fused JPEG saved to Pictures/AURAVEX"
@@ -786,7 +790,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         viewModel.setControlStatus("HDR capture failed: ${error.message ?: "camera error"}")
                                         Toast.makeText(context, "HDR capture failed", Toast.LENGTH_LONG).show()
                                     }
-                                }
+                                }, physicalCameraId = selectedPhysicalCameraId)
                             }
                         ) {
                             Text(if (hdrCaptureInProgress) "CAPTURING HDR…" else "HDR 3-FRAME", color = Gold)
@@ -794,19 +798,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                     if (mode == "PHOTO" && activeCamera?.rawSupported == true) {
                         TextButton(
-                            enabled = hasCameraPermission && selectedPhysicalCameraId == null && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
+                            enabled = hasCameraPermission && !rawCaptureInProgress && !hdrCaptureInProgress && !nightCaptureInProgress && videoRecording == null,
                             onClick = {
                                 rawCaptureInProgress = true
                                 viewModel.setControlStatus("Preparing RAW capture…")
+                                physicalPreviewPaused = selectedPhysicalCameraId != null
                                 cameraController.unbind()
-                                RawDngCapture.capture(context, selectedCameraId) { result ->
-                                    val previewRestored = runCatching {
+                                RawDngCapture.capture(context, selectedCameraId, onComplete = { result ->
+                                    val previewRestored = if (selectedPhysicalCameraId != null) true else runCatching {
                                         cameraController.bindToLifecycle(lifecycleOwner)
                                     }.isSuccess || runCatching {
                                         cameraController.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                                         cameraController.bindToLifecycle(lifecycleOwner)
                                     }.isSuccess
                                     rawCaptureInProgress = false
+                                    physicalPreviewPaused = false
                                     result.onSuccess { uri ->
                                         viewModel.setControlStatus(
                                             if (previewRestored) "RAW/DNG saved to Pictures/AURAVEX"

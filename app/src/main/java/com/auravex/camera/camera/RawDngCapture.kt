@@ -10,6 +10,7 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.DngCreator
 import android.media.Image
 import android.media.ImageReader
@@ -22,6 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executor
 
 /**
  * One-shot Camera2 RAW_SENSOR capture. CameraX must be unbound by the caller
@@ -30,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object RawDngCapture {
     private const val CAPTURE_TIMEOUT_MS = 20_000L
 
-    fun capture(context: Context, cameraId: String, onComplete: (Result<Uri>) -> Unit) {
+    fun capture(context: Context, cameraId: String, onComplete: (Result<Uri>) -> Unit, physicalCameraId: String? = null) {
         val appContext = context.applicationContext
         val thread = HandlerThread("AuravexRawCapture").apply { start() }
         val handler = Handler(thread.looper)
@@ -87,7 +89,9 @@ object RawDngCapture {
                     val output = resolver.openOutputStream(uri, "w")
                         ?: throw IllegalStateException("Could not open DNG output stream")
                     output.use { stream ->
-                        DngCreator(cameraCharacteristics, result).use { creator ->
+                        val dngResult: CaptureResult = if (physicalCameraId == null) result else (result.physicalCameraResults[physicalCameraId]
+                            ?: throw IllegalStateException("Selected physical sensor did not return DNG capture metadata"))
+                        DngCreator(cameraCharacteristics, dngResult).use { creator ->
                             creator.writeImage(stream, image)
                         }
                     }
@@ -108,7 +112,7 @@ object RawDngCapture {
         }
 
         try {
-            val chars = manager.getCameraCharacteristics(cameraId)
+            val chars = PhysicalCaptureRouting.characteristics(manager, cameraId, physicalCameraId)
             characteristics = chars
             val capabilities = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
             require(capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)) {
@@ -143,8 +147,12 @@ object RawDngCapture {
                         Result.failure(IllegalStateException("RAW image reader was not created"))
                     )
                     try {
-                        opened.createCaptureSession(
-                            listOf(outputReader.surface),
+                        PhysicalCaptureRouting.createSession(
+                            opened,
+                            outputReader.surface,
+                            physicalCameraId,
+                            Executor { command -> handler.post(command) },
+                            handler,
                             object : CameraCaptureSession.StateCallback() {
                                 override fun onConfigured(configured: CameraCaptureSession) {
                                     if (completed.get()) {
@@ -186,8 +194,7 @@ object RawDngCapture {
                                 override fun onConfigureFailed(failed: CameraCaptureSession) {
                                     finish(Result.failure(IllegalStateException("Camera rejected the RAW capture session")))
                                 }
-                            },
-                            handler
+                            }
                         )
                     } catch (error: Throwable) {
                         finish(Result.failure(error))

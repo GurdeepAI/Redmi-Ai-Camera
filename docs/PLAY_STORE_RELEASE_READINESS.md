@@ -15,7 +15,7 @@ This checklist tracks work still required before a production release. A success
 - [ ] Measure capture latency, preview frame rate, memory pressure, thermal throttling and long-session stability.
 - [ ] Test permission denial/revocation, rotation, app background/foreground, incoming calls and camera contention.
 - [ ] Test accessibility, large text, contrast, touch targets and supported screen sizes.
-- [ ] Add UI/instrumentation tests for critical flows and triage crashes/ANRs.
+- [ ] Add emulator/device UI instrumentation tests for critical flows and triage crashes/ANRs. JVM policy/math tests exist; this does not replace on-device tests.
 
 ## Stage 6 — Privacy, security and distribution
 - [ ] Publish a public privacy policy that accurately describes permissions, data flows, included SDKs and retention.
@@ -26,7 +26,8 @@ This checklist tracks work still required before a production release. A success
 - [ ] Confirm the current Google Play target API requirement before submission.
 - [ ] Create and securely back up a production upload keystore; never commit it to Git.
 - [ ] Configure Play App Signing and protected CI secrets.
-- [ ] Add a reproducible CI release workflow that runs tests, builds a minified release APK/AAB and verifies the output.
+- [x] Add a reproducible CI workflow that runs JVM unit tests and builds the minified release APK/AAB. Latest successful run: [47360457921](https://github.com/GurdeepAI/Redmi-Ai-Camera/actions/runs/47360457921), commit `4447252333291bbd9601feeee5efbe570e612046`.
+- [ ] Add artifact-level verification (inspect APK/AAB metadata, signing state, manifest and packaged SDK inventory) before release.
 - [ ] Produce and validate a signed Android App Bundle (AAB).
 - [ ] Prepare store listing, screenshots, feature graphic, app icon, category, contact details and content rating.
 - [ ] Complete internal, closed and required pre-release testing tracks.
@@ -34,12 +35,12 @@ This checklist tracks work still required before a production release. A success
 - [ ] Establish crash reporting, release monitoring, support and a security-update process.
 
 ## Current known limitations and release blockers
-- Automated JVM tests and debug APK assembly pass in CI; no physical handset test result is available yet.
+- Automated JVM tests, debug APK assembly, minified release APK assembly and release AAB assembly pass in CI (run 47360457921). No physical handset test result is available yet.
 - Camera2 feature support and actual output quality vary by sensor, firmware and stream combination. The target handset must be tested before these features can be described as verified.
 - HDR uses display-referred exposure fusion and does not align moving subjects; motion can cause ghosting.
 - Night capture uses a bounded multi-frame temporal denoise strategy without motion alignment; movement can cause ghosting or blur.
 - Portrait segmentation, GPU processing, LUT output and scene-adaptive enhancement require visual quality and performance review on-device.
-- The current CI artifact is a debug APK, not a signed production release. No production signing key or signed AAB is configured.
+- The current CI artifact bundle contains debug APK, minified release APK and release AAB outputs. The release outputs are unsigned; no production signing key or signed AAB is configured.
 - Store assets, privacy policy, in-app privacy/support information, Data safety declarations and policy review remain outstanding.
 
 ## Permission and data-flow baseline

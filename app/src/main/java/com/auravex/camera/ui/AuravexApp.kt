@@ -18,6 +18,7 @@ import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.content.Intent
 import android.content.ContentValues
@@ -79,6 +80,7 @@ import com.auravex.camera.camera.PhotoCropMath
 import com.auravex.camera.camera.CameraLensPolicy
 import com.auravex.camera.camera.PhysicalCameraCapture
 import com.auravex.camera.camera.HdrBracketPolicy
+import com.auravex.camera.camera.VideoCapturePolicy
 import android.os.Handler
 import android.os.Looper
 
@@ -120,15 +122,25 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     LaunchedEffect(videoStabilizationEnabled, mode, hasCameraPermission, cameraXShouldBind) {
         if (mode == "VIDEO" && hasCameraPermission && cameraXShouldBind) {
             runCatching {
+                val cameraInfo = cameraController.cameraInfo
+                val availableModes = cameraInfo?.let {
+                    Camera2CameraInfo.from(it).getCameraCharacteristic(
+                        CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
+                    )
+                }
+                val stabilizationOn = VideoCapturePolicy.stabilizationEnabled(videoStabilizationEnabled, availableModes)
                 cameraController.cameraControl?.let { control ->
                     val options = CaptureRequestOptions.Builder()
                         .setCaptureRequestOption(
                             CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                            if (videoStabilizationEnabled) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                            if (stabilizationOn) CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
                             else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
                         )
                         .build()
                     Camera2CameraControl.from(control).setCaptureRequestOptions(options)
+                }
+                if (videoStabilizationEnabled && !stabilizationOn) {
+                    viewModel.setControlStatus("Video stabilisation is not supported by this camera")
                 }
             }.onFailure {
                 viewModel.setControlStatus("Video stabilisation unavailable")

@@ -31,10 +31,10 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - name: Assemble minified release APK and AAB
         run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
-      - name: Upload debug APK
+      - name: Upload debug and release build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: auravex-debug-apk
+          name: auravex-build-artifacts
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk

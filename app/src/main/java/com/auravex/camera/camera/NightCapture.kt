@@ -107,11 +107,11 @@ object NightCapture {
             try {
                 val request=device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply{
                     addTarget(reader!!.surface)
-                    set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO)
-                    set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF)
-                    set(CaptureRequest.SENSOR_EXPOSURE_TIME,exposureNs)
-                    set(CaptureRequest.SENSOR_SENSITIVITY,iso)
-                    set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    PhysicalCaptureRouting.setRequestKey(this,CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO,physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this,CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF,physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this,CaptureRequest.SENSOR_EXPOSURE_TIME,exposureNs,physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this,CaptureRequest.SENSOR_SENSITIVITY,iso,physicalCameraId)
+                    PhysicalCaptureRouting.setRequestKey(this,CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,physicalCameraId)
                     set(CaptureRequest.JPEG_QUALITY,95.toByte())
                 }.build()
                 active.capture(request,object:CameraCaptureSession.CaptureCallback(){

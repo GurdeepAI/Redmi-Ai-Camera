@@ -991,7 +991,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         cameraController.setEnabledUseCases(CameraController.VIDEO_CAPTURE)
                                         cameraController.startRecording(
                                             output,
-                                            if (audioEnabled && audioPermissionGranted) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED,
+                                            if (VideoCapturePolicy.audioEnabled(audioEnabled, audioPermissionGranted)) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED,
                                             context.mainExecutor,
                                             androidx.core.util.Consumer { event ->
                                                 when (event) {

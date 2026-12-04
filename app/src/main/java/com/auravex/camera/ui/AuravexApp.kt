@@ -763,6 +763,14 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     listOf("PHOTO", "PORTRAIT", "PRO", "VIDEO").forEach { item ->
                         TextButton(enabled = videoRecording == null, onClick = {
                             mode = item
+                            runCatching {
+                                cameraController.setEnabledUseCases(
+                                    if (item == "VIDEO") CameraController.VIDEO_CAPTURE
+                                    else CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+                                )
+                            }.onFailure {
+                                viewModel.setControlStatus("Could not switch camera mode")
+                            }
                             viewModel.setManual(item == "PRO")
                             if (item == "PORTRAIT") viewModel.setControlStatus("Portrait mode uses on-device subject segmentation after capture")
                             if (item == "VIDEO") viewModel.setControlStatus("Video ready • stabilisation setting available • microphone optional")
@@ -968,6 +976,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                                     ).setContentValues(values).build()
                                     runCatching {
+                                        cameraController.setEnabledUseCases(CameraController.VIDEO_CAPTURE)
                                         cameraController.startRecording(
                                             output,
                                             if (audioEnabled && audioPermissionGranted) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED,

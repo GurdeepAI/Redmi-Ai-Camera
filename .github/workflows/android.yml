@@ -29,9 +29,14 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Assemble minified release APK and AAB
+        run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: auravex-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
           if-no-files-found: error

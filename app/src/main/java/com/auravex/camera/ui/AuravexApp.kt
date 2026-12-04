@@ -56,6 +56,9 @@ import androidx.core.content.ContextCompat
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.FallbackStrategy
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
@@ -84,9 +87,9 @@ import com.auravex.camera.camera.VideoCapturePolicy
 import android.os.Handler
 import android.os.Looper
 
-private val Gold = Color(0xFFD5B77A)
-private val Screen = Color(0xFF090C10)
-private val Panel = Color(0xFF151C22)
+private val Gold = Color(0xFFF2F2F2)
+private val Screen = Color(0xFF050505)
+private val Panel = Color(0xFF151515)
 
 @Composable
 fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Unit, viewModel: CameraViewModel) {
@@ -158,6 +161,12 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var selectedVideoQuality by remember { mutableStateOf("1080p") }
+    var selectedVideoFps by remember { mutableStateOf(30) }
+    var autoEnhanceAfterCapture by remember { mutableStateOf(false) }
+    var capturePreset by remember { mutableStateOf("Natural") }
+    var showGrid by remember { mutableStateOf(true) }
     var flashMode by remember { mutableStateOf(ImageCapture.FLASH_MODE_OFF) }
     var lastPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var lastPhotoIsRaw by remember { mutableStateOf(false) }
@@ -213,7 +222,35 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
 
     LaunchedEffect(showGallery) {
-        if (showGallery) {
+        if (showSettings) {
+        Dialog(onDismissRequest = { showSettings = false }) {
+            Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("SETTINGS", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showSettings = false }) { Text("DONE", color = Gold) }
+                    }
+                    Text("CAPTURE", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("AI enhance after capture", color = Color.White); Text("Saves an enhanced copy and retains the original", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                        Switch(checked = autoEnhanceAfterCapture, onCheckedChange = { autoEnhanceAfterCapture = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Viewfinder grid", color = Color.White)
+                        Switch(checked = showGrid, onCheckedChange = { showGrid = it })
+                    }
+                    Text("VIDEO DEFAULTS", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("Quality: $selectedVideoQuality", color = Color.White)
+                    Text("Target frame rate: ${selectedVideoFps} fps (device support dependent)", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Text("CAMERA CAPABILITIES", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    cameras.forEach { CameraSummary(it) }
+                    Text("Unsupported features are reported rather than simulated. Actual sensor output must be verified on this phone.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+
+    if (showGallery) {
             galleryLoading = true
             val media = withContext(Dispatchers.IO) {
                 val photos = runCatching {
@@ -553,8 +590,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     Text("AURAVEX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Gold)
                     Text("PRO CAMERA", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                 }
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Open camera settings", tint = Color.White)
+                }
                 IconButton(onClick = { showDiagnostics = !showDiagnostics }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Camera information", tint = Color.White)
+                    Icon(Icons.Default.Tune, contentDescription = "Camera information", tint = Color.White)
                 }
                 IconButton(onClick = {
                     val enable = !settings.manualMode
@@ -800,6 +840,35 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
 
 
                 if (mode == "VIDEO") {
+                    LaunchedEffect(selectedVideoQuality) {
+                        val quality = when (selectedVideoQuality) { "4K" -> Quality.UHD; "720p" -> Quality.HD; else -> Quality.FHD }
+                        runCatching { cameraController.videoCaptureQualitySelector = QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)) }
+                            .onFailure { viewModel.setControlStatus("Video quality change failed: ${it.message ?: "unsupported quality"}") }
+                    }
+                    LaunchedEffect(selectedVideoFps, mode, selectedCameraId) {
+                        if (mode == "VIDEO") runCatching {
+                            val info = cameraController.cameraInfo ?: return@runCatching
+                            val ranges = Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                            val chosen = ranges?.firstOrNull { it.lower == selectedVideoFps && it.upper == selectedVideoFps }
+                            if (chosen != null) {
+                                cameraController.cameraControl?.let { control ->
+                                    val options = CaptureRequestOptions.Builder().setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, chosen).build()
+                                    Camera2CameraControl.from(control).setCaptureRequestOptions(options)
+                                }
+                                viewModel.setControlStatus("Target ${selectedVideoFps} fps requested; actual encoder output depends on camera support")
+                            } else viewModel.setControlStatus("${selectedVideoFps} fps is not advertised by this camera; automatic frame rate will be used")
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("VIDEO QUALITY", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("4K", "1080p", "720p").forEach { quality -> FilterChip(selected = selectedVideoQuality == quality, onClick = { selectedVideoQuality = quality }, enabled = videoRecording == null, label = { Text(quality) }) }
+                        }
+                        Text("TARGET FRAME RATE", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(30, 60).forEach { fps -> FilterChip(selected = selectedVideoFps == fps, onClick = { selectedVideoFps = fps }, enabled = videoRecording == null, label = { Text("${fps} FPS") }) }
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -971,6 +1040,14 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     }
                 }
 
+                if (mode == "PHOTO" || mode == "PORTRAIT") {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("LOOK PRESETS", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Natural", "Cinematic", "Portrait", "Vivid", "Mono").forEach { preset -> FilterChip(selected = capturePreset == preset, onClick = { capturePreset = preset }, label = { Text(preset) }) }
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1084,18 +1161,31 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                     lastPhotoUri = uri
                                     lastPhotoIsRaw = false
                                     photoMimeType = "image/jpeg"
+                                    selectedFilter = when (capturePreset) { "Cinematic" -> "Film"; "Vivid" -> "Vivid"; "Mono" -> "Mono"; else -> "Original" }
                                     showPhotoReview = true
+                                    if (autoEnhanceAfterCapture) coroutineScope.launch {
+                                        viewModel.setControlStatus("AI scene enhancement started…")
+                                        val analysis = withContext(Dispatchers.IO) { runCatching { AiPhotoAnalyzer.analyze(context, uri) } }
+                                        analysis.onSuccess { result ->
+                                            val enhanced = withContext(Dispatchers.IO) { runCatching { GpuImageProcessor.processAndSave(context, uri, settings = SceneEnhancementPolicy.settings(result.scene), lut = null) } }
+                                            enhanced.onSuccess { enhancedUri -> lastPhotoUri = enhancedUri; viewModel.setControlStatus("AI-enhanced copy saved; original capture preserved") }
+                                                .onFailure { viewModel.setControlStatus("AI enhancement unavailable; original photo preserved") }
+                                        }.onFailure { viewModel.setControlStatus("AI analysis unavailable; original photo preserved") }
+                                    }
                                 }
                             }
                         },
                         modifier = Modifier.size(66.dp),
                         shape = CircleShape
                     ) {
-                        Icon(
-                            Icons.Default.CameraAlt,
-                            contentDescription = if (mode == "VIDEO") "Start or stop silent video recording" else if (mode == "PORTRAIT") "Capture portrait photo" else "Capture photo",
-                            modifier = Modifier.size(30.dp)
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (mode == "VIDEO" && videoRecording != null) {
+                                Box(Modifier.size(18.dp).background(Color.Red, CircleShape))
+                            } else {
+                                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(30.dp))
+                            }
+                            Text(if (mode == "VIDEO") if (videoRecording != null) "STOP" else "REC" else "CAPTURE", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                     TextButton(enabled = videoRecording == null, onClick = resetCameraControls) { Text("RESET ALL", color = Gold) }
                 }
@@ -1295,9 +1385,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                             enabled = !lastPhotoIsRaw && gpuProcessingUri == null,
                             onClick = { gpuProcessingUri = lastPhotoUri }
                         ) { Text(if (gpuProcessingUri != null) "SAVING…" else "SAVE EDIT", color = Gold) }
-                        TextButton(onClick = { showPhotoReview = false }) {
-                            Text("CLOSE", color = Gold)
-                        }
+                        TextButton(onClick = {
+                            val uri = lastPhotoUri
+                            if (uri != null) runCatching { context.contentResolver.delete(uri, null, null) }
+                            showPhotoReview = false
+                            lastPhotoUri = null
+                            aiAnalysis = null
+                            aiAnalysisForUri = null
+                            viewModel.setControlStatus("Photo discarded")
+                        }) { Text("DISCARD", color = Color(0xFFFF7777)) }
+                        TextButton(onClick = {
+                            showPhotoReview = false
+                            aiAnalysis = null
+                            aiAnalysisForUri = null
+                            viewModel.setControlStatus("Photo kept in Pictures/AURAVEX")
+                        }) { Text("SAVE", color = Gold) }
                     }
                 }
             }

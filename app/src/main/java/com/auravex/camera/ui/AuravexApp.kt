@@ -95,6 +95,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     val lifecycleOwner = LocalLifecycleOwner.current
     var mode by remember { mutableStateOf("PHOTO") }
     var videoStabilizationEnabled by remember { mutableStateOf(true) }
+    var videoStabilizationSupported by remember { mutableStateOf<Boolean?>(null) }
     var audioEnabled by remember { mutableStateOf(false) }
     var audioPermissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -119,8 +120,9 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         onDispose { cameraController.unbind() }
     }
 
-    LaunchedEffect(videoStabilizationEnabled, mode, hasCameraPermission, cameraXShouldBind) {
+    LaunchedEffect(videoStabilizationEnabled, mode, hasCameraPermission, cameraXShouldBind, selectedCameraId) {
         if (mode == "VIDEO" && hasCameraPermission && cameraXShouldBind) {
+            videoStabilizationSupported = null
             runCatching {
                 val cameraInfo = cameraController.cameraInfo
                 val availableModes = cameraInfo?.let {
@@ -128,6 +130,8 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
                     )
                 }
+                val stabilizationSupported = availableModes?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
+                videoStabilizationSupported = stabilizationSupported
                 val stabilizationOn = VideoCapturePolicy.stabilizationEnabled(videoStabilizationEnabled, availableModes)
                 cameraController.cameraControl?.let { control ->
                     val options = CaptureRequestOptions.Builder()
@@ -143,6 +147,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                     viewModel.setControlStatus("Video stabilisation is not supported by this camera")
                 }
             }.onFailure {
+                videoStabilizationSupported = false
                 viewModel.setControlStatus("Video stabilisation unavailable")
             }
         }
@@ -801,13 +806,20 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
-                            enabled = videoRecording == null,
+                            enabled = videoRecording == null && videoStabilizationSupported != false,
                             onClick = {
                                 videoStabilizationEnabled = !videoStabilizationEnabled
                                 viewModel.setControlStatus(if (videoStabilizationEnabled) "Video stabilisation enabled" else "Video stabilisation disabled")
                             }
                         ) {
-                            Text(if (videoStabilizationEnabled) "STABILISATION ON" else "STABILISATION OFF", color = if (videoStabilizationEnabled) Gold else Color.LightGray)
+                            Text(
+                                when (videoStabilizationSupported) {
+                                    false -> "STABILISATION N/A"
+                                    null -> "CHECKING STABILISATION…"
+                                    true -> if (videoStabilizationEnabled) "STABILISATION ON" else "STABILISATION OFF"
+                                },
+                                color = if (videoStabilizationSupported == true && videoStabilizationEnabled) Gold else Color.LightGray
+                            )
                         }
                         TextButton(
                             enabled = videoRecording == null,

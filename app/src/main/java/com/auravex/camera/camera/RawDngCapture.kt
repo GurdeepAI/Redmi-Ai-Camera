@@ -163,8 +163,8 @@ object RawDngCapture {
                                     try {
                                         val request = opened.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                                             addTarget(outputReader.surface)
-                                            set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                                            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                                            PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO, physicalCameraId)
+                                            PhysicalCaptureRouting.setRequestKey(this, CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON, physicalCameraId)
                                         }.build()
                                         configured.capture(request, object : CameraCaptureSession.CaptureCallback() {
                                             override fun onCaptureCompleted(

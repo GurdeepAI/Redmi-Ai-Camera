@@ -158,20 +158,6 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
-    LaunchedEffect(stillCapturePriority, hasCameraPermission, selectedCameraId) {
-        if (hasCameraPermission) {
-            cameraController.imageCaptureMode = if (stillCapturePriority == "QUALITY") {
-                ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-            } else {
-                ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-            }
-            viewModel.setControlStatus(
-                if (stillCapturePriority == "QUALITY") "Still capture prioritises image quality"
-                else "Still capture prioritises shutter speed"
-            )
-        }
-    }
-
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
@@ -211,6 +197,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var aiAnalysis by remember { mutableStateOf<AiPhotoAnalysis?>(null) }
     var aiAnalysisForUri by remember { mutableStateOf<Uri?>(null) }
     var aiAnalyzing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(stillCapturePriority, hasCameraPermission, selectedCameraId) {
+        if (hasCameraPermission) {
+            cameraController.imageCaptureMode = if (stillCapturePriority == "QUALITY") {
+                ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            } else {
+                ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+            }
+            viewModel.setControlStatus(
+                if (stillCapturePriority == "QUALITY") "Still capture prioritises image quality"
+                else "Still capture prioritises shutter speed"
+            )
+        }
+    }
+
     var aiProcessingUri by remember { mutableStateOf<Uri?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 

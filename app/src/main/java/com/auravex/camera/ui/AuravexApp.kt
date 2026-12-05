@@ -158,12 +158,27 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
+    LaunchedEffect(stillCapturePriority, hasCameraPermission, selectedCameraId) {
+        if (hasCameraPermission) {
+            cameraController.imageCaptureMode = if (stillCapturePriority == "QUALITY") {
+                ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            } else {
+                ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+            }
+            viewModel.setControlStatus(
+                if (stillCapturePriority == "QUALITY") "Still capture prioritises image quality"
+                else "Still capture prioritises shutter speed"
+            )
+        }
+    }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val controlStatus by viewModel.controlStatus.collectAsStateWithLifecycle()
     var showDiagnostics by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var selectedVideoQuality by remember { mutableStateOf("1080p") }
+    var stillCapturePriority by remember { mutableStateOf("QUALITY") }
     var selectedVideoFps by remember { mutableStateOf(30) }
     var autoEnhanceAfterCapture by remember { mutableStateOf(false) }
     var capturePreset by remember { mutableStateOf("Natural") }
@@ -1200,6 +1215,20 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         TextButton(onClick = { showSettings = false }) { Text("DONE", color = Gold) }
                     }
                     Text("CAPTURE", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("STILL PHOTO PRIORITY", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("Choose whether the camera favours image processing quality or a faster shutter response.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = stillCapturePriority == "QUALITY",
+                            onClick = { stillCapturePriority = "QUALITY" },
+                            label = { Text("MAXIMUM QUALITY") }
+                        )
+                        FilterChip(
+                            selected = stillCapturePriority == "SPEED",
+                            onClick = { stillCapturePriority = "SPEED" },
+                            label = { Text("FASTER CAPTURE") }
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text("AI enhance after capture", color = Color.White); Text("Saves an enhanced copy and retains the original", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
                         Switch(checked = autoEnhanceAfterCapture, onCheckedChange = { autoEnhanceAfterCapture = it })

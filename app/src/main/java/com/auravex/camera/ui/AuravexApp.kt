@@ -1174,7 +1174,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                     lastPhotoUri = uri
                                     lastPhotoIsRaw = false
                                     photoMimeType = "image/jpeg"
-                                    selectedFilter = when (capturePreset) { "Cinematic" -> "Film"; "Vivid" -> "Vivid"; "Mono" -> "Mono"; else -> "Original" }
+                                    selectedFilter = when (capturePreset) { "Cinematic" -> "Film"; "Portrait" -> "Warm"; "Vivid" -> "Vivid"; "Mono" -> "Mono"; else -> "Original" }
                                     showPhotoReview = true
                                     if (autoEnhanceAfterCapture) coroutineScope.launch {
                                         viewModel.setControlStatus("AI scene enhancement started…")

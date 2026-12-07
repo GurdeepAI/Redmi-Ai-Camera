@@ -50,6 +50,9 @@ import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.CameraController
 import androidx.camera.view.video.AudioConfig
@@ -165,6 +168,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     var showSettings by remember { mutableStateOf(false) }
     var selectedVideoQuality by remember { mutableStateOf("1080p") }
     var stillCapturePriority by remember { mutableStateOf("QUALITY") }
+    var selectedPhotoResolution by remember { mutableStateOf("MAX") }
     var selectedVideoFps by remember { mutableStateOf(30) }
     var autoEnhanceAfterCapture by remember { mutableStateOf(false) }
     var capturePreset by remember { mutableStateOf("Natural") }
@@ -212,6 +216,21 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
         }
     }
 
+    // CameraX treats the requested size as a hint and falls back to a supported output.
+    LaunchedEffect(selectedPhotoResolution, hasCameraPermission, selectedCameraId, selectedPhysicalCameraId) {
+        if (hasCameraPermission && selectedPhysicalCameraId == null) {
+            val selector = when (selectedPhotoResolution) {
+                "12MP" -> ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).setResolutionStrategy(ResolutionStrategy(Size(4000, 3000), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+                "8MP" -> ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).setResolutionStrategy(ResolutionStrategy(Size(3264, 2448), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+                "4MP" -> ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).setResolutionStrategy(ResolutionStrategy(Size(2304, 1728), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+                else -> null
+            }
+            runCatching {
+                cameraController.setImageCaptureResolutionSelector(selector)
+                viewModel.setControlStatus(if (selectedPhotoResolution == "MAX") "Photo resolution: highest available" else "Photo resolution target: $selectedPhotoResolution (device-supported size)")
+            }.onFailure { viewModel.setControlStatus("Photo resolution change unavailable; using camera default") }
+        }
+    }
     var aiProcessingUri by remember { mutableStateOf<Uri?>(null) }
     val latestVideoRecording by rememberUpdatedState(videoRecording)
 
@@ -1216,6 +1235,13 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         TextButton(onClick = { showSettings = false }) { Text("DONE", color = Gold) }
                     }
                     Text("CAPTURE", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("PHOTO RESOLUTION", color = Gold, style = MaterialTheme.typography.labelLarge)
+                    Text("Choose a target size. CameraX may use the closest supported output on this device.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("MAX", "12MP", "8MP", "4MP").forEach { resolution ->
+                            FilterChip(selected = selectedPhotoResolution == resolution, onClick = { selectedPhotoResolution = resolution }, label = { Text(if (resolution == "MAX") "MAXIMUM" else resolution) })
+                        }
+                    }
                     Text("STILL PHOTO PRIORITY", color = Gold, style = MaterialTheme.typography.labelLarge)
                     Text("Choose whether the camera favours image processing quality or a faster shutter response.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

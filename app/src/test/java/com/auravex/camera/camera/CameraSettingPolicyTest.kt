@@ -52,4 +52,10 @@ class CameraSettingPolicyTest {
         assertEquals(2, CameraSettingPolicy.exposureCompensation(8, 2, -2))
         assertEquals(1, CameraSettingPolicy.exposureCompensation(1, -2, 2))
     }
+
+    @Test fun exposureCompensationClampsToReportedDeviceRange() {
+        assertEquals(-4, CameraSettingPolicy.exposureCompensation(-20, -4, 4))
+        assertEquals(4, CameraSettingPolicy.exposureCompensation(20, -4, 4))
+        assertEquals(0, CameraSettingPolicy.exposureCompensation(0, 0, 0))
+    }
 }

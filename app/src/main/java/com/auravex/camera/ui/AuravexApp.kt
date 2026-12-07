@@ -799,7 +799,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                                     "FOCUS DISTANCE", settings.focusDistanceDiopters, 0f, minimumFocusDistance,
                                     enabled = true,
                                     valueLabel = { String.format("%.2f D", it) }
-                                ) { viewModel.updateFocusDistance(it) }
+                                ) { viewModel.updateFocusDistance(it, minimumFocusDistance) }
                             }
                         }
                     }
@@ -815,7 +815,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                         valueLabel = { String.format("%+.1f EV", it * exposureCompStep) }
                     ) { index ->
                         val rounded = index.toInt().coerceIn(exposureCompRange.first, exposureCompRange.last)
-                        viewModel.updateExposureCompensation(rounded)
+                        viewModel.updateExposureCompensation(rounded, exposureCompRange.first, exposureCompRange.last)
                         runCatching { cameraController.cameraControl?.setExposureCompensationIndex(rounded) }
                     }
                 }
@@ -827,7 +827,7 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
                 Slider(
                     value = settings.zoom.coerceIn(1f, maxZoom),
                     onValueChange = { ratio ->
-                        viewModel.updateZoom(ratio)
+                        viewModel.updateZoom(ratio, maxZoom)
                         runCatching { cameraController.cameraControl?.setZoomRatio(ratio) }
                     },
                     valueRange = 1f..maxZoom,

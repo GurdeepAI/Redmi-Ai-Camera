@@ -30,9 +30,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun updateIso(value: Int) { _settings.value = _settings.value.copy(iso = CameraSettingPolicy.iso(value)) }
     fun updateExposure(value: Long) { _settings.value = _settings.value.copy(exposureTimeNs = CameraSettingPolicy.exposureTimeNs(value)) }
     fun updateWhiteBalance(value: Int) { _settings.value = _settings.value.copy(whiteBalanceKelvin = CameraSettingPolicy.whiteBalanceKelvin(value)) }
-    fun updateZoom(value: Float) { _settings.value = _settings.value.copy(zoom = CameraSettingPolicy.zoom(value)) }
-    fun updateExposureCompensation(value: Int) { _settings.value = _settings.value.copy(exposureCompensationIndex = value) }
-    fun updateFocusDistance(value: Float) { _settings.value = _settings.value.copy(focusDistanceDiopters = CameraSettingPolicy.focusDistanceDiopters(value, Float.MAX_VALUE)) }
+    fun updateZoom(value: Float, deviceMaximum: Float = 10f) { _settings.value = _settings.value.copy(zoom = CameraSettingPolicy.zoom(value, deviceMaximum)) }
+    fun updateExposureCompensation(value: Int, minimum: Int = -12, maximum: Int = 12) {
+        _settings.value = _settings.value.copy(exposureCompensationIndex = CameraSettingPolicy.exposureCompensation(value, minimum, maximum))
+    }
+    fun updateFocusDistance(value: Float, deviceMaximum: Float = 10f) {
+        _settings.value = _settings.value.copy(focusDistanceDiopters = CameraSettingPolicy.focusDistanceDiopters(value, deviceMaximum))
+    }
     fun setManualFocus(enabled: Boolean) { _settings.value = _settings.value.copy(manualFocusEnabled = enabled) }
     fun setManual(enabled: Boolean) { _settings.value = _settings.value.copy(manualMode = enabled, manualFocusEnabled = if (enabled) _settings.value.manualFocusEnabled else false) }
     fun resetCameraSettings() { _settings.value = ManualSettings() }

@@ -504,10 +504,11 @@ fun AuravexApp(hasCameraPermission: Boolean, onRequestCameraPermission: () -> Un
     }
     LaunchedEffect(mode, hasCameraPermission) {
         if (hasCameraPermission) {
+            // Video-only capture avoids reducing the still-photo resolution.
             val useCases = if (mode == "VIDEO") {
-                CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE
+                CameraController.VIDEO_CAPTURE
             } else {
-                CameraController.IMAGE_CAPTURE
+                CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             }
             runCatching { cameraController.setEnabledUseCases(useCases) }
                 .onFailure { viewModel.setControlStatus("Could not configure ${mode.lowercase()} camera: ${it.message ?: "unsupported use case"}") }
